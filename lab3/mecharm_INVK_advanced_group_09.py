@@ -75,11 +75,16 @@ q1, q2, q3, q4, q5, q6 = JOINT_SYMBOLS
 
 TOOL_LENGTH_MM = Rational("65.5")
 
+# Elbow offset between J3 and the forearm, fitted to the Lab 2 poses (a3 = 9.97 mm).
+# It cuts the FK position error from 5.5 mm to 0.5 mm RMS. mecharm_INVK_group_09.py
+# already had it; this copy of the DH table was written before it was found.
+ELBOW_OFFSET_MM = 10
+
 # Standard DH rows (a, alpha, d, theta); the -pi/2 J2 offset is inside theta.
 DH_PARAMETERS = (
     (0, -pi / 2, Rational("136.5"), q1),
     (100, 0, 0, q2 - pi / 2),
-    (0, -pi / 2, 0, q3),
+    (ELBOW_OFFSET_MM, -pi / 2, 0, q3),
     (0, pi / 2, Rational("107.5"), q4),
     (0, -pi / 2, 0, q5),
     (0, 0, TOOL_LENGTH_MM, q6),
@@ -408,8 +413,9 @@ def move_and_log(mc, wp, auto, writer, open_flag, close_flag):
     if wp["refine"] and coords is None:
         print("   skipping feedback correction (no coordinates from the robot)")
     elif wp["refine"]:
-        # The FK model differs from the robot's own kinematics by ~10 mm, so
-        # nudge the target by the observed XYZ error and re-solve (1-2 times).
+        # Any remaining gap between the FK model and the robot's own kinematics
+        # is removed by nudging the target by the observed XYZ error and
+        # re-solving (1-2 times).
         for _ in range(REFINE_ITERS):
             err = wp["pose"][:3] - coords[:3]
             if np.linalg.norm(err) < REFINE_THRESHOLD_MM:
