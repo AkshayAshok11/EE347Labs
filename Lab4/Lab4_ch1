@@ -25,9 +25,11 @@ Method
       height change evenly, with a small lift in the middle), so the hand never cuts across
       the base and the wrist turns gradually.
   Only the moves to and from the neutral pose (no block near) are single joint moves.
-* Feedback at the HOVER points only: the jaw position is computed from the measured joint
-  angles (FK matches the robot to ~0.1 mm) and the arm is nudged until it is within
-  ADJUST_TOL_MM. That correction is carried into the descent, so nothing shifts at the bottom.
+* Feedback: the jaw position is computed from the measured joint angles (FK matches the robot
+  to ~0.1 mm). It is checked at the hover point and again PRE_DROP_MM above the grasp / release
+  height (nudges there are capped at PRE_MAX_NUDGE_MM). Each check keeps the best result and
+  stops as soon as a nudge makes things worse (the servos have play, so nudges can overshoot).
+  The correction is carried into the last straight drop, so nothing shifts at the bottom.
 * Gripper yaw: the jaws are symmetric, so each yaw has two choices 180 deg apart. The place yaw
   is the one closest to the pick yaw, so every block of a group is held and released the same
   way (consistent, calibratable errors) and the wrist turns as little as possible.
@@ -97,8 +99,8 @@ TILT_MAX_RADIUS_MM = 230.0      # same limit for tilted (far row) targets
 # ============================================================================
 # After a build, measure the edge gaps and set these so blocks land where planned:
 #   far row lands too far out  -> make "far" negative by that many mm, etc.
-GROUP_SHIFT_X = {"far": 0.0, "near": 0.0, "bar": 0.0}
-CELL_OFFSETS = {"CA": (8.0, 0.0)}   # per-block (x, y) shifts; CA: 18 mm from N0, 2 mm from F0
+GROUP_SHIFT_X = {"far": 0.0, "near": 0.0, "bar": -3.0}   # run 1: blocks 11/12 landed too close to the far row
+CELL_OFFSETS = {}               # per-block (x, y) shifts, e.g. {"CA": (2.0, 0.0)}
 PLACE_OFFSET = [0.0, 0.0]       # global x, y shift of every placement
 PICK_OFFSET = [0.0, 0.0]        # global x, y shift of the pick spot
 
@@ -117,8 +119,11 @@ MOVE_TIME_S = 2.5               # minimum wait for a single move; then poll unti
 GRIPPER_WAIT_S = 1.0
 GRIPPER_OPEN_VALUE = None       # None = normal open; or a set_gripper_value() opening (0-100)
 MAX_CORRECTION_MM = 12.0        # ignore a hover error larger than this (bad reading)
-ADJUST_TOL_MM = 1.0             # hover adjustment stops once the jaws are this close
-ADJUST_ITERS = 3                # at most this many nudges per hover point
+ADJUST_TOL_MM = 1.0             # adjustment stops once the jaws are this close
+ADJUST_ITERS = 3                # at most this many nudges per check
+ADJUST_GAIN = 0.7               # fraction of the measured error applied per nudge (servo play overshoots)
+PRE_DROP_MM = 12.0              # second check this far above the grasp / release height
+PRE_MAX_NUDGE_MM = 4.0          # the low check may move the jaws at most this much (blocks nearby)
 LOG_FILE = "letter_log.csv"
 
 GRASP_Z = BLOCK / 2.0
@@ -284,7 +289,7 @@ def pick_xy(index, offset):
 
 
 def key_poses(index, cell, pick_off, place_off):
-    """The six key poses of one block: dicts with name, jaw (xyz), psi, tilt."""
+    """The eight key poses of one block: dicts with name, jaw (xyz), psi, tilt."""
     px, py = pick_xy(index, pick_off)
     gx, gy = target_xy(cell, place_off)
     tilt = cell["tilt"]
@@ -296,9 +301,11 @@ def key_poses(index, cell, pick_off, place_off):
     psi_place = choose_psi(cell["open_dir"], np.arctan2(gy, gx), ref_psi=psi_pick)
     tag = f"b{index}_{cell['name']}"
     spec = [("pick_hover", (px, py, GRASP_Z + APPROACH_MM), psi_pick, 0.0),
+            ("pre_pick", (px, py, GRASP_Z + PRE_DROP_MM), psi_pick, 0.0),
             ("pick", (px, py, GRASP_Z), psi_pick, 0.0),
             ("pick_rise", (px, py, GRASP_Z + APPROACH_MM), psi_pick, 0.0),
             ("place_hover", (gx, gy, pz + APPROACH_MM), psi_place, tilt),
+            ("pre_place", (gx, gy, pz + PRE_DROP_MM), psi_place, tilt),
             ("place", (gx, gy, pz), psi_place, tilt),
             ("place_retreat", (gx, gy, pz + APPROACH_MM), psi_place, tilt)]
     return {n: dict(name=f"{tag}_{n}", step=n, jaw=np.array(j, dtype=float), psi=p, tilt=t)
@@ -367,7 +374,8 @@ def plan_block(index, cell, pick_off, place_off, full=True):
     keys = key_poses(index, cell, pick_off, place_off)
     info = dict(cell=cell, keys=keys, warnings=[], max_ik_mm=0.0)
     q = HOME_Q
-    for n in ("pick_hover", "pick", "pick_rise", "place_hover", "place", "place_retreat"):
+    for n in ("pick_hover", "pre_pick", "pick", "pick_rise", "place_hover", "pre_place", "place",
+              "place_retreat"):
         keys[n]["q"], (pos, _) = solve_key(keys[n], q)
         info["max_ik_mm"] = max(info["max_ik_mm"], pos)
         q = keys[n]["q"]
@@ -377,6 +385,7 @@ def plan_block(index, cell, pick_off, place_off, full=True):
             info["warnings"].append(f"move to/from neutral dips to jaw z={z:.0f} mm")
     if full:
         segs = [("descend to pick", line_path(keys["pick_hover"], keys["pick"]), keys["pick_hover"]["q"]),
+                ("descend to pre-place", line_path(keys["place_hover"], keys["pre_place"]), keys["place_hover"]["q"]),
                 ("rise", line_path(keys["pick"], keys["pick_rise"]), keys["pick"]["q"]),
                 ("carry", carry_path(keys["pick_rise"], keys["place_hover"]), keys["pick_rise"]["q"]),
                 ("descend to place", line_path(keys["place_hover"], keys["place"]), keys["place_hover"]["q"]),
@@ -461,30 +470,45 @@ def move_path(mc, pts, q_from, corr_start, corr_end=None, target=None):
     return qs[-1]
 
 
-def adjust_at_hover(mc, key, q_cmd):
-    """Nudge the arm until the measured jaw centre is on target. Returns (correction, joints)."""
-    corr = np.zeros(3)
+def adjust_at(mc, key, q_cmd, corr0=np.zeros(3), max_nudge=None):
+    """Nudge the arm until the measured jaw centre is on target; keep the best result.
+
+    corr0 is the correction the arm is already using; nudges are added to it (at most max_nudge
+    mm in total if given). If a nudge makes the error worse, the arm goes back to the best
+    command and stops. Returns (correction, joints) of the best command.
+    """
+    corr = np.asarray(corr0, dtype=float).copy()
+    best = None
     for attempt in range(ADJUST_ITERS + 1):
         jaw_meas, _ = measured_jaw(mc)
         if jaw_meas is None:
             print("   no feedback: not adjusting")
-            break
+            return corr, q_cmd
         err = key["jaw"] - jaw_meas
         size = float(np.linalg.norm(err))
         print(f"   {key['step']}: jaws off by {size:.1f} mm {np.round(-err, 1)}")
+        if best is not None and size >= best[0]:
+            print(f"   worse than {best[0]:.1f} mm: going back to the best position")
+            single_move(mc, best[2], min_wait=0.5)
+            return best[1], best[2]
+        best = (size, corr.copy(), q_cmd)
         if size <= ADJUST_TOL_MM or attempt == ADJUST_ITERS:
             break
         if size > MAX_CORRECTION_MM:
             print("   error too large to trust: not adjusting")
             break
+        new_corr = corr + ADJUST_GAIN * err
+        if max_nudge is not None and np.linalg.norm(new_corr - corr0) > max_nudge:
+            d = new_corr - corr0
+            new_corr = corr0 + d * (max_nudge / np.linalg.norm(d))
         try:
-            q_new, _ = solve_key(key, q_cmd, corr + err)
+            q_new, _ = solve_key(key, q_cmd, new_corr)
         except RuntimeError:
             print("   adjusted point out of reach: not adjusting further")
             break
-        corr, q_cmd = corr + err, q_new
+        corr, q_cmd = new_corr, q_new
         single_move(mc, q_cmd, min_wait=0.5)
-    return corr, q_cmd
+    return best[1], best[2]
 
 
 def gripper(mc, flag):
@@ -495,26 +519,31 @@ def gripper(mc, flag):
 def run_block(mc, plan, writer, open_flag, close_flag):
     """Pick and place one block from the neutral pose, then return to the neutral pose."""
     k = plan["keys"]
-    # neutral -> above the pick spot (single joint move: nothing nearby)
+    # neutral -> above the pick spot (single joint move: nothing nearby), check
     q = k["pick_hover"]["q"]
     single_move(mc, q)
-    c_pick, q = adjust_at_hover(mc, k["pick_hover"], q)
-    log_row(writer, mc, k["pick_hover"], c_pick, q)
-    # straight down, grip, straight up (same correction, so no sideways shift)
-    q = move_path(mc, line_path(k["pick_hover"], k["pick"]), q, c_pick, target=k["pick"])
-    log_row(writer, mc, k["pick"], c_pick, q)
+    c, q = adjust_at(mc, k["pick_hover"], q)
+    log_row(writer, mc, k["pick_hover"], c, q)
+    # straight down to just above the cube, check again (small nudges only), straight down, grip
+    q = move_path(mc, line_path(k["pick_hover"], k["pre_pick"]), q, c, target=k["pre_pick"])
+    c, q = adjust_at(mc, k["pre_pick"], q, c, PRE_MAX_NUDGE_MM)
+    q = move_path(mc, line_path(k["pre_pick"], k["pick"]), q, c, target=k["pick"])
+    log_row(writer, mc, k["pick"], c, q)
     gripper(mc, close_flag)
-    q = move_path(mc, line_path(k["pick"], k["pick_rise"]), q, c_pick, target=k["pick_rise"])
+    q = move_path(mc, line_path(k["pick"], k["pick_rise"]), q, c, target=k["pick_rise"])
     # arc around the base to above the target (correction fades out: the target is re-measured)
-    q = move_path(mc, carry_path(k["pick_rise"], k["place_hover"]), q, c_pick, np.zeros(3),
+    q = move_path(mc, carry_path(k["pick_rise"], k["place_hover"]), q, c, np.zeros(3),
                   target=k["place_hover"])
-    c_place, q = adjust_at_hover(mc, k["place_hover"], q)
-    log_row(writer, mc, k["place_hover"], c_place, q)
-    # straight down, release, straight up
-    q = move_path(mc, line_path(k["place_hover"], k["place"]), q, c_place, target=k["place"])
-    log_row(writer, mc, k["place"], c_place, q)
+    c, q = adjust_at(mc, k["place_hover"], q)
+    log_row(writer, mc, k["place_hover"], c, q)
+    # straight down to just above the release point, check again, straight down, release, up
+    q = move_path(mc, line_path(k["place_hover"], k["pre_place"]), q, c, target=k["pre_place"])
+    c, q = adjust_at(mc, k["pre_place"], q, c, PRE_MAX_NUDGE_MM)
+    log_row(writer, mc, k["pre_place"], c, q)
+    q = move_path(mc, line_path(k["pre_place"], k["place"]), q, c, target=k["place"])
+    log_row(writer, mc, k["place"], c, q)
     gripper(mc, open_flag)
-    move_path(mc, line_path(k["place"], k["place_retreat"]), q, c_place, target=k["place_retreat"])
+    move_path(mc, line_path(k["place"], k["place_retreat"]), q, c, target=k["place_retreat"])
     if not lab3.go_home(mc, True):
         input("Neutral pose not reached. Enter to continue anyway, Ctrl+C to stop. ")
 

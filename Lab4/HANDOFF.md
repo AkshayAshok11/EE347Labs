@@ -1,4 +1,4 @@
-# Lab 4 Challenge 1 handoff (12-block "A"), 2026-12-12
+# Lab 4 Challenge 1 handoff (12-block "A"), 2026-12-12 (updated after robot run 1)
 
 Read this first if you are picking the work up on another machine or in a new Claude session.
 
@@ -7,15 +7,25 @@ Read this first if you are picking the work up on another machine or in a new Cl
 - **Script:** `Lab4/Lab4_ch1` (submit it as `challenge_letter_group_09.py`). It needs
   `Lab4/mecharm_INVK_advanced_group_09.py` in the same folder. That copy has the fitted arm
   model, including the 10 mm elbow offset.
-- **On the Pi:** both files are already in `~/Downloads/lab4`, as `challenge_letter_group_09_v8.py`
-  and `mecharm_INVK_advanced_group_09.py` (byte-identical to this commit). The Pi folder as it was
+- **On the Pi:** the current script is `~/Downloads/lab4/challenge_letter_group_09_v10.py`, next to
+  `mecharm_INVK_advanced_group_09.py` (both byte-identical to this commit). v8 and v9 are earlier
+  versions. The Pi folder as it was
   before this change is backed up there as `~/Downloads/lab4_backup_20261212_080051`, and copied
   here in `pi_snapshot_2026-12-12/`.
 - **Checked:** the dry run passes on the Mac and on the Pi (about 13 s there), and
   `python3 sim_robot_test.py` (fake robot, injected servo error) places all 12 blocks, each within
   about 1 mm of plan.
-- **Not done yet:** a run on the real arm with this version. Next step: run block 1 only, then the
-  full build.
+- **Robot run 1 (v8):** all 12 blocks placed (`robot_logs/`). The user reported the far and near
+  rows placed well, but blocks 11 and 12 landed too close to the far row. The log showed hover
+  nudges oscillating (servo play) and releases 3-7 mm off.
+- **v9 changes:** each check keeps its best result (gain 0.7, reverts if a nudge makes it worse),
+  and a second check runs `PRE_DROP_MM` = 12 mm above the grasp / release point (nudges capped at
+  4 mm). In the servo-play simulation the worst release error went from 4.7 to 2.5 mm.
+- **v10 changes:** blocks 11 and 12 moved 3 mm toward the near row (`GROUP_SHIFT_X["bar"] = -3`),
+  and block 11's old +8 mm shift was removed. Both now aim 7 mm from the near row and 13 mm from
+  the far row. The encoders put both on target in run 1, so the outward error is most likely the
+  cube sitting off-centre in the fingers (pick loading).
+- **Next:** a full run with v10; then adjust `GROUP_SHIFT_X["bar"]` from the measured gaps.
 
 ## Layout (mm, from the point under J1, +x forward, +y left)
 
@@ -23,11 +33,11 @@ Read this first if you are picking the work up on another machine or in a new Cl
 |---|---|---|---|---|
 | 1-5 (F0-F4) | far | 208.2 | -88.2, -44.1, 0, 44.1, 88.2 | tilted outward 13 / 8 / 6 / 8 / 13 deg |
 | 6-10 (N0-N4) | near | 112.0 | same | vertical |
-| 11 (CA) | cap | 168.1 (160.1 + 8 shift) | -88.2 | vertical |
-| 12 (MB) | middle | 160.1 | 0 | vertical |
+| 11 (CA) | cap | 157.1 (160.1 - 3 shift) | -88.2 | vertical |
+| 12 (MB) | middle | 157.1 (160.1 - 3 shift) | 0 | vertical |
 
-- Gaps: 6 mm along the rows. Block 11 sits 18 mm from block 6 and 2 mm from block 1 (the user
-  asked for this). Block 12 has 10 mm on each side.
+- Gaps: 6 mm along the rows. Blocks 11 and 12 each aim 7 mm from the near row and 13 mm from the
+  far row (calibration after run 1).
 - The pick spot is at (105, 150). Tell the TA the bottom of the letter is on the robot's left.
 
 ## Decisions already made (do not re-litigate)

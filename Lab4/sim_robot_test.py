@@ -14,19 +14,24 @@ sys.path.insert(0, __import__("os").path.dirname(SCRIPT))
 l = importlib.machinery.SourceFileLoader("ch1", SCRIPT)
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("ch1", l)); l.exec_module(m)
 SERVO_ERR = np.array([0.0, 0.6, -0.4, 0.0, 0.5, 0.0])     # deg: the arm settles slightly off command
+PLAY_DEG = 0.4                                            # deg: servo play, lands past the target
+_play = np.zeros(6)
 sent, events = [], []
 class Fake:
     def __init__(s, *a): s.q = np.zeros(6)
     def power_on(s): pass
-    def send_angles(s, q, speed): s.q = np.array(q, float); sent.append((s.q.copy(), speed))
-    def get_angles(s): return list(s.q + SERVO_ERR * (np.linalg.norm(s.q) > 1e-6))
+    def send_angles(s, q, speed):
+        q = np.array(q, float); d = q - s.q
+        _play[:] = np.where(np.abs(d) > 0.05, PLAY_DEG * np.sign(d), _play)
+        s.q = q; sent.append((s.q.copy(), speed))
+    def get_angles(s): return list(s.q + (SERVO_ERR + _play) * (np.linalg.norm(s.q) > 1e-6))
     def get_coords(s):
         p = m.transf_to_pose(m.forward_kinematics(np.radians(self_q())))
         return [*p[:3], *np.degrees(p[3:])]
     def is_moving(s): return 0
-    def set_gripper_state(s, flag, *a): events.append((flag, m.jaw_point(np.radians(s.q + SERVO_ERR)), len(sent)))
+    def set_gripper_state(s, flag, *a): events.append((flag, m.jaw_point(np.radians(s.q + SERVO_ERR + _play)), len(sent)))
 fake = Fake()
-def self_q(): return fake.q + SERVO_ERR
+def self_q(): return fake.q + SERVO_ERR + _play
 sys.modules["pymycobot"] = types.SimpleNamespace(MechArm270=lambda *a: fake, PI_PORT="x", PI_BAUD=1)
 time.sleep = lambda *_: None
 builtins.input = lambda *a: ""
@@ -37,7 +42,7 @@ with contextlib.redirect_stdout(out):
     m.main()
 t = out.getvalue()
 print(t.strip().splitlines()[-1])
-print("warnings:", t.count("WARNING"), "| hover adjustments printed:", t.count("jaws off by"))
+print("warnings:", t.count("WARNING"), "| checks printed:", t.count("jaws off by"), "| reverted to best:", t.count("going back"))
 cells, _ = m.build_layout()
 opens = [e for e in events if e[0] == 0][1:]          # first open is the initial one
 errs = []
