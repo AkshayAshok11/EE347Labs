@@ -129,7 +129,11 @@ collision check) and a fake-robot simulation are clean. It is on the Pi (the dry
   90 x 90 across.
 - **Reach facts:** a vertical gripper cannot reach a jaw height of 171 mm (the top block) anywhere;
   its limit is about 133 mm at r <= 164. At r = 120 the top level needs only about 6 deg of tilt.
-- **Layout:** tower A at r = 120, -55 deg (68.8, -98.3). Tower B at r = 120, +55 deg (68.8, 98.3).
+- **Robot run (towers at r = 120, +/-55 deg):** completed all 10 steps with no grip-check failures
+  (`robot_logs/tower_run_r120.log`). The user then asked to move the towers away from the base.
+- **Layout (current):** tower A at (75, -120), tower B at (75, +120) (`TOWER_A_XY` / `TOWER_B_XY`),
+  141 mm out at 58 deg. The top level now tilts 10 deg to grip and 12 deg to release (settle 4.4 mm),
+  and the approach above tower B uses the full 30 deg `MAX_TILT_DEG`. Layout plots: `ch2_layout_xy.png`.
   Slots S1 / S2 / S3 at r = 175, -24 / 0 / +24 deg.
 - **Grips:** vertical, from above, everywhere except level 5. Level 5 is tilted (grip 6 deg,
   approach 26 deg; release 8 deg, approach 28 deg), with the jaws closing across the radius, so a

@@ -1,0 +1,174 @@
+Layout (x, y mm): A [ 68.8 -98.3], B [68.8 98.3], S1 [159.9 -71.2], S2 [175.   0.], S3 [159.9  71.2]
+
+step  robot action                             tilt pre/grip  tilt pre/release   pts  checks
+   1  take L5 from tower A -> slot S1              26/6              0/0           0  ok
+   3  take L3 from tower A -> slot S2               0/0              0/0           0  ok
+   5  take L1 from tower A -> slot S3               0/0              0/0           0  ok
+   6  place L1 on tower B (from slot S3)            0/0              0/0           0  ok
+   8  place L3 on tower B (from slot S2)            0/0              0/0           0  ok
+  10  place L5 on tower B (from slot S1)            0/0             28/8           0  ok
+
+Sequence: 1:R take L5 | 2:H take L4 | 3:R take L3 | 4:H take L2 | 5:R take L1 | 6:R place L1 | 7:H place L2 | 8:R place L3 | 9:H place L4 | 10:R place L5
+   at neutral pose (worst joint 1.1 deg from zero)
+
+=== Step 1: ROBOT: take L5 from tower A -> slot S1 ===
+   pre: jaws off by 2.9 mm [ 1.2 -0.7 -2.6]
+   pre: jaws off by 1.2 mm [ 0.9 -0.3 -0.7]
+   pre: jaws off by 1.0 mm [ 0.9 -0.2 -0.5]
+   pre: jaws [ 69.7 -98.5 211. ] (target [ 68.8 -98.3 211.4], off 1.0 mm)
+   grip: jaws [ 69.2 -97.9 179.8] (target [ 68.8 -98.3 171.5], off 8.4 mm)
+   GRIP CHECK FAILED: 8.3 mm short, 1.0 mm to the side (a finger hit the cube?)
+   at neutral pose (worst joint 1.9 deg from zero)
+   Retrying this step once (square the block up if it was pushed).
+   pre: jaws off by 2.8 mm [ 1.  -0.7 -2.5]
+   pre: jaws off by 1.2 mm [ 1.1 -0.2 -0.3]
+   pre: jaws off by 1.1 mm [ 1.  -0.1 -0.1]
+   pre: jaws off by 0.6 mm [-0.2 -0.5  0.3]
+   pre: jaws [ 68.6 -98.8 211.7] (target [ 68.8 -98.3 211.4], off 0.6 mm)
+   grip: jaws [ 68.1 -97.5 171.3] (target [ 68.8 -98.3 171.5], off 1.0 mm)
+   pre: jaws off by 6.8 mm [-4.9  0.7 -4.6]
+   pre: jaws off by 2.8 mm [ 0.4 -1.7 -2.1]
+   pre: jaws off by 2.6 mm [ 0.8  1.2 -2.1]
+   pre: jaws off by 2.7 mm [-0.2  1.6 -2.1]
+   worse than 2.6 mm: going back to the best position
+   pre: jaws [159.6 -69.5  61. ] (target [159.9 -71.2  63. ], off 2.7 mm)
+   above: jaws off by 2.2 mm [-1.2  1.8  0.5]
+   above: jaws off by 2.0 mm [-0.7  1.6 -1.1]
+   above: jaws off by 1.8 mm [ 1.6  0.9 -0.4]
+   above: jaws off by 1.7 mm [ 1.4  1.  -0.5]
+   release: jaws [158.8 -69.7  23.9] (target [159.9 -71.2  23. ], off 2.1 mm)
+   at neutral pose (worst joint 1.8 deg from zero)
+
+=== Step 2: TEAM MEMBER's turn: REMOVE the top block (L4) from tower A and keep it off the table ===
+    8 s
+    7 s
+    6 s
+    5 s
+    4 s
+    3 s
+    2 s
+    1 s
+
+=== Step 3: ROBOT: take L3 from tower A -> slot S2 ===
+   pre: jaws off by 3.9 mm [ 0.1  0.4 -3.9]
+   pre: jaws off by 0.9 mm [ 0.6 -0.6 -0.4]
+   pre: jaws [ 69.4 -98.9 134.9] (target [ 68.8 -98.3 135.2], off 0.9 mm)
+   grip: jaws [ 67.1 -95.4  95.4] (target [ 68.8 -98.3  95.2], off 3.4 mm)
+   pre: jaws off by 8.3 mm [-6.1  0.5 -5.6]
+   pre: jaws off by 2.5 mm [ 2.1  0.5 -1.2]
+   pre: jaws off by 2.4 mm [ 2.   0.5 -1.1]
+   pre: jaws off by 3.3 mm [-2.7  0.5 -1.9]
+   worse than 2.4 mm: going back to the best position
+   pre: jaws [174.6   0.5  62.3] (target [175.   0.  63.], off 1.0 mm)
+   above: jaws off by 2.6 mm [-2.6  0.4  0.3]
+   above: jaws off by 1.2 mm [-0.1  0.4 -1.1]
+   above: jaws off by 1.2 mm [-0.1  0.4 -1.1]
+   worse than 1.2 mm: going back to the best position
+   release: jaws [174.1   0.4  22.9] (target [175.   0.  23.], off 1.0 mm)
+   at neutral pose (worst joint 1.8 deg from zero)
+
+=== Step 4: TEAM MEMBER's turn: REMOVE the top block (L2) from tower A and keep it off the table ===
+    8 s
+    7 s
+    6 s
+    5 s
+    4 s
+    3 s
+    2 s
+    1 s
+
+=== Step 5: ROBOT: take L1 from tower A -> slot S3 ===
+   pre: jaws off by 2.4 mm [ 0.5  1.  -2.2]
+   pre: jaws off by 3.3 mm [-0.5  2.4 -2.1]
+   worse than 2.4 mm: going back to the best position
+   pre: jaws [ 68.3 -95.9  56.9] (target [ 68.8 -98.3  59. ], off 3.3 mm)
+   grip: jaws [ 73.5 -98.2  22.8] (target [ 68.8 -98.3  19. ], off 6.0 mm)
+   GRIP CHECK FAILED: -2.6 mm short, 4.7 mm to the side (a finger hit the cube?)
+   at neutral pose (worst joint 1.9 deg from zero)
+   Retrying this step once (square the block up if it was pushed).
+   pre: jaws off by 2.4 mm [ 0.   0.6 -2.3]
+   pre: jaws off by 3.5 mm [-1.1  2.4 -2.3]
+   worse than 2.4 mm: going back to the best position
+   pre: jaws [ 67.7 -95.9  56.7] (target [ 68.8 -98.3  59. ], off 3.5 mm)
+   grip: jaws [ 70.  -94.7  16.8] (target [ 68.8 -98.3  19. ], off 4.4 mm)
+   pre: jaws off by 6.1 mm [-2.5 -1.  -5.5]
+   pre: jaws off by 1.6 mm [-0.3 -0.2 -1.6]
+   pre: jaws off by 1.0 mm [-0.5 -0.3 -0.8]
+   pre: jaws [159.4  70.9  62.3] (target [159.9  71.2  63. ], off 1.0 mm)
+   above: jaws off by 2.6 mm [-2.3 -1.2  0.5]
+   above: jaws off by 0.9 mm [-0.1 -0.2 -0.8]
+   release: jaws [159.2  70.6  22.9] (target [159.9  71.2  23. ], off 0.9 mm)
+   at neutral pose (worst joint 1.8 deg from zero)
+
+=== Step 6: ROBOT: place L1 on tower B (from slot S3) ===
+   pre: jaws off by 6.7 mm [-1.9 -3.3 -5.5]
+   pre: jaws off by 2.6 mm [ 0.8 -2.1 -1.3]
+   pre: jaws off by 1.2 mm [-0.7  0.7 -0.7]
+   pre: jaws off by 1.5 mm [-1.2  0.5 -0.7]
+   worse than 1.2 mm: going back to the best position
+   pre: jaws [158.6  71.6  58.4] (target [159.9  71.2  59. ], off 1.5 mm)
+   grip: jaws [160.2  72.6  21.7] (target [159.9  71.2  19. ], off 3.0 mm)
+   pre: jaws off by 5.9 mm [-2.3 -3.7 -4. ]
+   pre: jaws off by 1.6 mm [ 1.5 -0.  -0.7]
+   pre: jaws off by 1.5 mm [ 1.3 -0.5 -0.5]
+   pre: jaws off by 1.2 mm [-0.8  0.8 -0.5]
+   pre: jaws [68.  99.1 62.6] (target [68.8 98.3 63. ], off 1.2 mm)
+   above: jaws off by 5.0 mm [2.1 0.1 4.6]
+   above: jaws off by 5.9 mm [4.  4.2 1.1]
+   worse than 5.0 mm: going back to the best position
+   release: jaws [ 68.  100.7  26. ] (target [68.8 98.3 23. ], off 3.9 mm)
+   at neutral pose (worst joint 1.9 deg from zero)
+
+=== Step 7: TEAM MEMBER's turn: PLACE your L2 block on tower B, edges aligned with the block below ===
+    8 s
+    7 s
+    6 s
+    5 s
+    4 s
+    3 s
+    2 s
+    1 s
+
+=== Step 8: ROBOT: place L3 on tower B (from slot S2) ===
+   pre: jaws off by 6.3 mm [-2.8  0.9 -5.5]
+   pre: jaws off by 1.8 mm [-0.5  1.1 -1.4]
+   pre: jaws off by 0.9 mm [-0.1 -0.7 -0.5]
+   pre: jaws [174.9  -0.7  58.5] (target [175.   0.  59.], off 0.9 mm)
+   grip: jaws [174.   -0.4  20.7] (target [175.   0.  19.], off 2.0 mm)
+   pre: jaws off by 3.6 mm [ 1.3  1.5 -3. ]
+   pre: jaws off by 1.8 mm [-0.2 -0.5 -1.7]
+   pre: jaws off by 1.0 mm [-0.5 -0.7 -0.4]
+   pre: jaws [ 68.4  97.5 138.8] (target [ 68.8  98.3 139.2], off 1.0 mm)
+   above: jaws off by 4.5 mm [-2.6 -3.6 -0.6]
+   above: jaws off by 0.3 mm [-0.2 -0.2 -0. ]
+   release: jaws [ 68.   97.3 100.1] (target [68.8 98.3 99.2], off 1.5 mm)
+   at neutral pose (worst joint 1.9 deg from zero)
+
+=== Step 9: TEAM MEMBER's turn: PLACE your L4 block on tower B, edges aligned with the block below ===
+    8 s
+    7 s
+    6 s
+    5 s
+    4 s
+    3 s
+    2 s
+    1 s
+
+=== Step 10: ROBOT: place L5 on tower B (from slot S1) ===
+   pre: jaws off by 6.6 mm [-2.7  2.  -5.7]
+   pre: jaws off by 1.0 mm [ 0.4  0.4 -0.9]
+   pre: jaws off by 1.0 mm [ 0.2  0.5 -0.9]
+   pre: jaws off by 1.4 mm [-0.7  0.9 -0.8]
+   worse than 1.0 mm: going back to the best position
+   pre: jaws [159.2 -70.3  58.2] (target [159.9 -71.2  59. ], off 1.4 mm)
+   grip: jaws [159.  -70.4  20.4] (target [159.9 -71.2  19. ], off 1.8 mm)
+   pre: jaws off by 4.2 mm [-0.5 -0.4 -4.1]
+   pre: jaws off by 0.7 mm [-0.2 -0.1 -0.6]
+   pre: jaws [ 67.   95.9 214.3] (target [ 67.2  96.  214.9], off 0.7 mm)
+   above: jaws off by 0.8 mm [-0.6 -0.5 -0.1]
+   release: jaws [ 66.8  94.8 175.2] (target [ 67.2  96.  174.9], off 1.2 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Returning to the neutral pose...
+   at neutral pose (worst joint 2.0 deg from zero)
+Done. Log saved to tower_log.csv

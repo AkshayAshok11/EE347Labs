@@ -21,8 +21,8 @@ Sequence (levels from the table: L1 = bottom ... L5 = top)
 Layout: inside the Challenge 1 workspace (where placements were accurate)
 -------------------------------------------------------------------------
     (mm from the point under J1, +x forward, +y left; see TOWER_A / TOWER_B / STAGING)
-        tower B  r=120 at +55 deg        S3  S2  S1  slots r=175 at +24 / 0 / -24 deg
-                                                             tower A  r=120 at -55 deg
+        tower B  (75, +120)              S3  S2  S1  slots r=175 at +24 / 0 / -24 deg
+                                                             tower A  (75, -120)
                                 [robot]
   Build tower A square to the line from the base centre, on its tape. The team member keeps the
   two blocks they remove off the table until they place them on tower B.
@@ -79,8 +79,8 @@ from mecharm_INVK_advanced_group_09 import forward_kinematics, residuals, solve_
 BLOCK = 38.1
 H = BLOCK / 2.0
 LEVELS = 5
-TOWER_A = (120.0, -55.0)        # original tower (radius mm, azimuth deg)
-TOWER_B = (120.0, 55.0)         # rebuilt tower
+TOWER_A_XY = (75.0, -120.0)     # original tower centre (x, y mm); robot's right
+TOWER_B_XY = (75.0, 120.0)      # rebuilt tower centre; robot's left
 STAGING = [(175.0, -24.0), (175.0, 0.0), (175.0, 24.0)]   # S1, S2, S3 (73 mm apart: gripper body room)
 
 # ============================================================================
@@ -271,9 +271,9 @@ def place_keys(tag, spot, xy, level, ref_psi=None):
 
 def spot_xy(spot):
     if spot == "A":
-        return polar_xy(*TOWER_A)
+        return np.array(TOWER_A_XY)
     if spot == "B":
-        return polar_xy(*TOWER_B)
+        return np.array(TOWER_B_XY)
     return polar_xy(*STAGING[int(spot[1]) - 1])
 
 
