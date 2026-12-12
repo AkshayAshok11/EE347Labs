@@ -25,7 +25,20 @@ Read this first if you are picking the work up on another machine or in a new Cl
   and block 11's old +8 mm shift was removed. Both now aim 7 mm from the near row and 13 mm from
   the far row. The encoders put both on target in run 1, so the outward error is most likely the
   cube sitting off-centre in the fingers (pick loading).
-- **Next:** a full run with v10; then adjust `GROUP_SHIFT_X["bar"]` from the measured gaps.
+- **v11:** the lift-off after a release fades the correction out (v10 crashed after block 1:
+  the corrected lift point on the reach edge was unsolvable), and a corrected path that cannot be
+  solved falls back to the planned one.
+- **v12 (current, on the Pi as `challenge_letter_group_09_v12.py`):** `--holding` resumes when the
+  arm is still gripping block `--start` (it carries the block from where it is).
+- **Robot run 2 (v11 + v12), complete A:** blocks 1-10 placed (releases 1.3-3.5 mm off, block 6
+  5.7 mm). The SSH session then dropped while block 11 was held, and the hang-up killed the program.
+  It was resumed with `--start 11 --stop 12 --holding`: block 11 released 1.6 mm off, block 12
+  0.7 mm off. Logs are in `robot_logs/`.
+- **Run detached:** use `(echo | setsid nohup python3 -u <script> <args> > run.log 2>&1 &)` and
+  read `run.log`, so an SSH drop cannot kill a run.
+- **Next:** measure the real gaps of the finished A (especially blocks 11 and 12) and set
+  `GROUP_SHIFT_X`. Consider a bad-grip check: block 11 in v10 was gripped with a finger on the
+  cube's top edge (pick 4.9 mm off) and released 12 mm off.
 
 ## Layout (mm, from the point under J1, +x forward, +y left)
 
@@ -90,7 +103,8 @@ Compare `meas_jaw_*` with `target_jaw_*`.
 - The Pi is reached as `er@<ip>`. The IP changes; run `hostname -I` on the Pi to get it. Ask the
   user for the password (it is not in this repo).
 - `cd ~/Downloads/lab4 && python3 challenge_letter_group_09_v8.py --dry-run`
-- One block: `--start 1 --stop 1 --auto --feed-delay 10`. Full build: `--auto --feed-delay 6`.
+- One block: `--start 1 --stop 1 --auto --feed-delay 10`. Full build: `--auto --feed-delay 6` (the user
+  has also used 1 s). Run detached (see above).
   The script still waits for one Enter before it starts (pipe one in over SSH).
 - The user wants Claude to SSH in and run things directly, but to check in right before the arm
   moves. Someone has to be at the arm to load cubes.

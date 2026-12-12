@@ -1,0 +1,281 @@
+spawn ssh -t er@10.18.229.174 cd ~/Downloads/lab4 && python3 -u challenge_letter_group_09_v11.py --auto --feed-delay 1
+er@10.18.229.174's password: 
+Layout: 12 blocks. Largest neighbour edge gap 13.0 mm (F0-CA), limit 40 mm.
+
+Top view (up = away from robot, left = +y):
+   555555544444443333333 22222221111111
+   555555544444443333333 22222221111111
+   555555544444443333333 22222221111111
+   555555544444443333333 22222221111111
+                 CCCCCCC        BBBBBBB
+                 CCCCCCC        BBBBBBB
+                 CCCCCCC        BBBBBBB
+                 CCCCCCC        BBBBBBB
+   AAAAAAA99999998888888 77777776666666
+   AAAAAAA99999998888888 77777776666666
+   AAAAAAA99999998888888 77777776666666
+   AAAAAAA99999998888888 77777776666666
+   [robot base below]
+
+ # cell target x,y (mm)   tilt   yaw  J6 turn  pts  IK mm  notes
+ 1 F0     208.2,  -88.2    13.0     0       0d    0  0.000  ok
+ 2 F1     208.2,  -44.1     8.0     0       0d    0  0.000  ok
+ 3 F2     208.2,    0.0     6.0     0       0d    0  0.000  ok
+ 4 F3     208.2,   44.1     8.0     0       0d    0  0.000  ok
+ 5 F4     208.2,   88.2    13.0     0       0d    0  0.000  ok
+ 6 N0     112.0,  -88.2     0.0     0       0d    0  0.000  ok
+ 7 N1     112.0,  -44.1     0.0     0       0d    0  0.000  ok
+ 8 N2     112.0,    0.0     0.0     0       0d    0  0.000  ok
+ 9 N3     112.0,   44.1     0.0     0       0d    0  0.000  ok
+10 N4     112.0,   88.2     0.0     0       0d    0  0.000  ok
+11 CA     157.1,  -88.2     0.0    90       0d    0  0.000  ok
+12 MB     157.1,    0.0     0.0    90       0d    0  0.000  ok
+
+Check the plan above and the calibration section. Press Enter to start the robot... 
+   at neutral pose (worst joint 2.2 deg from zero)
+
+Load block 1/12 on the pick spot...
+Block 1 (F0): target [208.2 -88.2] mm, tilt 13 deg
+   pick_hover: jaws off by 6.7 mm [-1.  -2.7 -6.1]
+   pick_hover: jaws off by 1.4 mm [ 1.1 -0.2 -0.9]
+   pick_hover: jaws off by 1.4 mm [ 1.  -0.4 -0.9]
+   pick_hover: jaws off by 1.3 mm [-1.   0.3 -0.9]
+   pick_hover: jaws [104.  150.3  65.2] (target [105. 150.  66.], off 1.3 mm)
+   pre_pick: jaws off by 3.6 mm [-2.7 -2.2  1. ]
+   pre_pick: jaws off by 1.1 mm [-0.6  0.8 -0.5]
+   pre_pick: jaws off by 1.1 mm [-0.6  0.8 -0.5]
+   worse than 1.1 mm: going back to the best position
+   pick: jaws [105.2 151.6  21.2] (target [105. 150.  19.], off 2.7 mm)
+   place_hover: jaws off by 9.0 mm [-3.4  4.1 -7.2]
+   place_hover: jaws off by 3.7 mm [ 1.1  2.4 -2.6]
+   place_hover: jaws off by 1.6 mm [ 0.1 -1.4 -0.8]
+   place_hover: jaws off by 2.5 mm [-1.  -0.9 -2.2]
+   worse than 1.6 mm: going back to the best position
+   place_hover: jaws [202.8 -87.3  68.7] (target [203.8 -86.3  70.8], off 2.5 mm)
+   pre_place: jaws off by 3.4 mm [-3.3 -0.5 -0.5]
+   pre_place: jaws off by 2.1 mm [ 0.9 -1.9 -0. ]
+   pre_place: jaws off by 5.2 mm [-3.5 -0.1 -3.9]
+   worse than 2.1 mm: going back to the best position
+   pre_place: jaws [203.8 -87.9  35.5] (target [203.8 -86.3  35.8], off 1.6 mm)
+   place: jaws [202.4 -87.3  24.2] (target [203.8 -86.3  23.8], off 1.7 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 2/12 on the pick spot...
+Block 2 (F1): target [208.2 -44.1] mm, tilt 8 deg
+   pick_hover: jaws off by 6.7 mm [-1.6 -2.3 -6.1]
+   pick_hover: jaws off by 1.0 mm [ 0.3  0.4 -0.9]
+   pick_hover: jaws [105.3 150.4  65.2] (target [105. 150.  66.], off 1.0 mm)
+   pre_pick: jaws off by 2.9 mm [-1.6 -2.4 -0.2]
+   pre_pick: jaws off by 1.3 mm [ 0.7  0.8 -0.8]
+   pre_pick: jaws off by 1.7 mm [-0.1 -0.4 -1.7]
+   worse than 1.3 mm: going back to the best position
+   pick: jaws [106.  154.4  21.8] (target [105. 150.  19.], off 5.3 mm)
+   place_hover: jaws off by 6.0 mm [-2.5  3.  -4.5]
+   place_hover: jaws off by 4.1 mm [ 0.3  2.2 -3.4]
+   place_hover: jaws off by 2.3 mm [-0.2 -1.9 -1.2]
+   place_hover: jaws off by 2.3 mm [-1.3 -1.4 -1.3]
+   worse than 2.3 mm: going back to the best position
+   place_hover: jaws [204.1 -44.9  68.2] (target [205.4 -43.5  69.5], off 2.3 mm)
+   pre_place: jaws off by 4.0 mm [-3.8 -0.8 -1.1]
+   pre_place: jaws off by 1.9 mm [ 0.7 -1.8 -0.3]
+   pre_place: jaws off by 1.9 mm [ 0.7 -1.8 -0.3]
+   worse than 1.9 mm: going back to the best position
+   pre_place: jaws [206.1 -45.3  34.2] (target [205.4 -43.5  34.5], off 1.9 mm)
+   place: jaws [205.7 -45.7  25.2] (target [205.4 -43.5  22.5], off 3.5 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 3/12 on the pick spot...
+Block 3 (F2): target [208.2   0. ] mm, tilt 6 deg
+   pick_hover: jaws off by 6.7 mm [-1.4 -2.4 -6.1]
+   pick_hover: jaws off by 1.1 mm [ 0.3  0.1 -1. ]
+   pick_hover: jaws off by 1.1 mm [-0.  -0.4 -1. ]
+   worse than 1.1 mm: going back to the best position
+   pick_hover: jaws [105.  149.6  65. ] (target [105. 150.  66.], off 1.1 mm)
+   pre_pick: jaws off by 3.1 mm [-1.5 -2.7 -0.2]
+   pre_pick: jaws off by 1.5 mm [ 0.9  0.7 -1. ]
+   pre_pick: jaws off by 1.5 mm [ 0.7  0.5 -1.2]
+   pre_pick: jaws off by 1.5 mm [ 0.7  0.5 -1.2]
+   worse than 1.5 mm: going back to the best position
+   pick: jaws [104.4 149.3  20.2] (target [105. 150.  19.], off 1.5 mm)
+   place_hover: jaws off by 6.8 mm [-3.9  2.  -5.2]
+   place_hover: jaws off by 3.7 mm [ 0.7  2.  -3. ]
+   place_hover: jaws off by 3.9 mm [-1.6 -1.7 -3.1]
+   worse than 3.7 mm: going back to the best position
+   place_hover: jaws [204.5  -1.7  65.8] (target [206.1   0.   68.9], off 3.9 mm)
+   pre_place: jaws off by 4.5 mm [-3.3 -1.5 -2.7]
+   pre_place: jaws off by 2.4 mm [ 1.5 -1.5 -1.2]
+   pre_place: jaws off by 4.4 mm [-1.9 -1.5 -3.7]
+   worse than 2.4 mm: going back to the best position
+   pre_place: jaws [207.2  -1.5  32.8] (target [206.1   0.   33.9], off 2.2 mm)
+   place: jaws [204.9  -1.5  21. ] (target [206.1   0.   21.9], off 2.1 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 4/12 on the pick spot...
+Block 4 (F3): target [208.2  44.1] mm, tilt 8 deg
+   pick_hover: jaws off by 6.7 mm [-1.4 -2.4 -6.1]
+   pick_hover: jaws off by 1.5 mm [ 0.3  0.1 -1.4]
+   pick_hover: jaws off by 1.6 mm [-0.3 -0.7 -1.4]
+   worse than 1.5 mm: going back to the best position
+   pick_hover: jaws [104.7 149.3  64.6] (target [105. 150.  66.], off 1.6 mm)
+   pre_pick: jaws off by 3.5 mm [-1.7 -3.  -0.4]
+   pre_pick: jaws off by 1.7 mm [ 1.1  1.  -0.7]
+   pre_pick: jaws off by 2.7 mm [-0.5 -1.2 -2.4]
+   worse than 1.7 mm: going back to the best position
+   pick: jaws [104.7 150.1  18.9] (target [105. 150.  19.], off 0.3 mm)
+   place_hover: jaws off by 6.1 mm [-3.6  1.5 -4.7]
+   place_hover: jaws off by 4.4 mm [-0.5  2.1 -3.8]
+   place_hover: jaws off by 1.8 mm [ 0.3 -1.4 -1.1]
+   place_hover: jaws off by 1.7 mm [-0.4 -1.5 -0.8]
+   place_hover: jaws [205.1  42.   68.7] (target [205.4  43.5  69.5], off 1.7 mm)
+   pre_place: jaws off by 3.8 mm [-3.3 -1.9  0.2]
+   pre_place: jaws off by 1.6 mm [ 1.3 -0.9 -0.3]
+   pre_place: jaws off by 1.6 mm [ 1.3 -0.9 -0.3]
+   worse than 1.6 mm: going back to the best position
+   pre_place: jaws [206.7  42.6  34.2] (target [205.4  43.5  34.5], off 1.6 mm)
+   place: jaws [205.   42.4  23.4] (target [205.4  43.5  22.5], off 1.5 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 5/12 on the pick spot...
+Block 5 (F4): target [208.2  88.2] mm, tilt 13 deg
+   pick_hover: jaws off by 6.7 mm [-1.3 -2.5 -6.1]
+   pick_hover: jaws off by 1.0 mm [ 0.4  0.3 -0.9]
+   pick_hover: jaws [105.4 150.3  65.2] (target [105. 150.  66.], off 1.0 mm)
+   pre_pick: jaws off by 3.5 mm [-1.9 -2.8 -0.4]
+   pre_pick: jaws off by 1.6 mm [ 0.9  1.2 -0.7]
+   pre_pick: jaws off by 2.7 mm [-0.7 -1.  -2.4]
+   worse than 1.6 mm: going back to the best position
+   pick: jaws [104.6 149.9  18.8] (target [105. 150.  19.], off 0.5 mm)
+   place_hover: jaws off by 8.4 mm [-5.5  1.  -6.3]
+   place_hover: jaws off by 2.6 mm [ 0.6  0.3 -2.5]
+   place_hover: jaws off by 3.1 mm [-1.  -0.4 -2.9]
+   worse than 2.6 mm: going back to the best position
+   place_hover: jaws [202.8  86.   68. ] (target [203.8  86.3  70.8], off 3.1 mm)
+   pre_place: jaws off by 4.8 mm [-3.1 -0.9 -3.5]
+   pre_place: jaws off by 1.3 mm [ 0.8  0.6 -0.9]
+   pre_place: jaws off by 1.3 mm [ 0.8  0.6 -0.9]
+   worse than 1.3 mm: going back to the best position
+   pre_place: jaws [204.6  86.9  35. ] (target [203.8  86.3  35.8], off 1.3 mm)
+   place: jaws [202.8  86.2  23.1] (target [203.8  86.3  23.8], off 1.3 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 6/12 on the pick spot...
+Block 6 (N0): target [112.  -88.2] mm, tilt 0 deg
+   pick_hover: jaws off by 6.7 mm [-1.3 -2.5 -6.1]
+   pick_hover: jaws off by 1.6 mm [ 0.2 -0.1 -1.6]
+   pick_hover: jaws off by 0.8 mm [ 0.1 -0.2 -0.8]
+   pick_hover: jaws [105.1 149.8  65.3] (target [105. 150.  66.], off 0.8 mm)
+   pre_pick: jaws off by 2.7 mm [-1.2 -2.2  0.9]
+   pre_pick: jaws off by 0.8 mm [-0.  -0.2 -0.8]
+   pick: jaws [106.6 154.4  22.2] (target [105. 150.  19.], off 5.7 mm)
+   place_hover: jaws off by 4.0 mm [-1.5  1.3 -3.4]
+   place_hover: jaws off by 4.2 mm [-1.8  1.5 -3.4]
+   worse than 4.0 mm: going back to the best position
+   place_hover: jaws [110.2 -86.7  65.6] (target [112.  -88.2  69. ], off 4.2 mm)
+   pre_place: jaws off by 4.4 mm [-3.3  2.7 -1.4]
+   pre_place: jaws off by 1.8 mm [-0.8  0.7 -1.5]
+   pre_place: jaws off by 1.8 mm [-0.8  0.7 -1.5]
+   worse than 1.8 mm: going back to the best position
+   pre_place: jaws [111.2 -87.5  32.6] (target [112.  -88.2  34. ], off 1.8 mm)
+   place: jaws [115.  -90.5  26.3] (target [112.  -88.2  22. ], off 5.7 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 7/12 on the pick spot...
+Block 7 (N1): target [112.  -44.1] mm, tilt 0 deg
+   pick_hover: jaws off by 6.7 mm [-1.3 -2.5 -6.1]
+   pick_hover: jaws off by 1.0 mm [ 0.6  0.2 -0.9]
+   pick_hover: jaws off by 1.0 mm [ 0.5  0.  -0.9]
+   pick_hover: jaws [105.5 150.   65.2] (target [105. 150.  66.], off 1.0 mm)
+   pre_pick: jaws off by 2.8 mm [-1.4 -2.4  0.2]
+   pre_pick: jaws off by 0.9 mm [ 0.4  0.1 -0.9]
+   pick: jaws [104.7 149.4  19.2] (target [105. 150.  19.], off 0.7 mm)
+   place_hover: jaws off by 5.8 mm [-3.9  1.4 -4. ]
+   place_hover: jaws off by 1.0 mm [ 0.8 -0.3 -0.6]
+   place_hover: jaws [112.8 -44.4  68.5] (target [112.  -44.1  69. ], off 1.0 mm)
+   pre_place: jaws off by 1.0 mm [-0.7  0.5  0.4]
+   pre_place: jaws [111.3 -43.6  34.4] (target [112.  -44.1  34. ], off 1.0 mm)
+   place: jaws [112.8 -43.9  24.1] (target [112.  -44.1  22. ], off 2.2 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 8/12 on the pick spot...
+Block 8 (N2): target [112.   0.] mm, tilt 0 deg
+   pick_hover: jaws off by 6.7 mm [-1.1 -2.6 -6.1]
+   pick_hover: jaws off by 1.7 mm [ 0.5 -0.3 -1.6]
+   pick_hover: jaws off by 1.9 mm [-0.1 -1.3 -1.4]
+   worse than 1.7 mm: going back to the best position
+   pick_hover: jaws [104.9 148.7  64.6] (target [105. 150.  66.], off 1.9 mm)
+   pre_pick: jaws off by 2.5 mm [-1.3 -2.2 -0.2]
+   pre_pick: jaws off by 1.1 mm [ 0.7  0.3 -0.8]
+   pre_pick: jaws off by 1.1 mm [ 0.5  0.3 -0.8]
+   pre_pick: jaws off by 1.1 mm [ 0.4  0.1 -1. ]
+   worse than 1.1 mm: going back to the best position
+   pick: jaws [103.9 148.6  19.5] (target [105. 150.  19.], off 1.8 mm)
+   place_hover: jaws off by 4.5 mm [-3.3  0.3 -3.1]
+   place_hover: jaws off by 1.1 mm [ 0.   0.3 -1.1]
+   place_hover: jaws off by 1.3 mm [-0.7  0.3 -1.1]
+   worse than 1.1 mm: going back to the best position
+   place_hover: jaws [111.3   0.3  68. ] (target [112.   0.  69.], off 1.3 mm)
+   pre_place: jaws off by 1.5 mm [0.9 0.5 1.1]
+   pre_place: jaws off by 2.1 mm [-1.9  0.5 -1. ]
+   worse than 1.5 mm: going back to the best position
+   pre_place: jaws [110.1   0.5  33.1] (target [112.   0.  34.], off 2.1 mm)
+   place: jaws [110.3   0.8  23.6] (target [112.   0.  22.], off 2.4 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 9/12 on the pick spot...
+Block 9 (N3): target [112.   44.1] mm, tilt 0 deg
+   pick_hover: jaws off by 6.7 mm [-1.3 -2.5 -6.1]
+   pick_hover: jaws off by 1.1 mm [ 0.3  0.1 -1. ]
+   pick_hover: jaws off by 1.1 mm [-0.  -0.4 -1. ]
+   worse than 1.1 mm: going back to the best position
+   pick_hover: jaws [105.  149.6  65. ] (target [105. 150.  66.], off 1.1 mm)
+   pre_pick: jaws off by 3.1 mm [-1.7 -2.5 -0.2]
+   pre_pick: jaws off by 1.3 mm [ 0.5  0.7 -1. ]
+   pre_pick: jaws off by 1.3 mm [ 0.5  0.7 -1. ]
+   worse than 1.3 mm: going back to the best position
+   pick: jaws [104.9 150.   18.9] (target [105. 150.  19.], off 0.2 mm)
+   place_hover: jaws off by 6.1 mm [-4.4 -1.2 -4. ]
+   place_hover: jaws off by 1.5 mm [ 0.8  1.  -0.7]
+   place_hover: jaws off by 1.3 mm [ 0.6  1.  -0.6]
+   place_hover: jaws off by 1.0 mm [ 0.6  0.8 -0.1]
+   place_hover: jaws [112.6  44.9  69. ] (target [112.   44.1  69. ], off 1.0 mm)
+   pre_place: jaws off by 2.3 mm [-1.9  0.2  1.2]
+   pre_place: jaws off by 3.4 mm [-2.7 -2.  -0.8]
+   worse than 2.3 mm: going back to the best position
+   pre_place: jaws [110.1  42.4  34.1] (target [112.   44.1  34. ], off 2.6 mm)
+   place: jaws [112.7  43.4  24.9] (target [112.   44.1  22. ], off 3.0 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 10/12 on the pick spot...
+Block 10 (N4): target [112.   88.2] mm, tilt 0 deg
+   pick_hover: jaws off by 6.7 mm [-1.4 -2.4 -6.1]
+   pick_hover: jaws off by 1.5 mm [ 0.3  0.1 -1.4]
+   pick_hover: jaws off by 1.6 mm [-0.3 -0.7 -1.4]
+   worse than 1.5 mm: going back to the best position
+   pick_hover: jaws [104.7 149.3  64.6] (target [105. 150.  66.], off 1.6 mm)
+   pre_pick: jaws off by 3.1 mm [-1.4 -2.8 -0.2]
+   pre_pick: jaws off by 1.4 mm [ 0.8  0.5 -1. ]
+   pre_pick: jaws off by 1.4 mm [ 0.8  0.5 -1. ]
+   worse than 1.4 mm: going back to the best position
+   pick: jaws [104.6 149.6  18.9] (target [105. 150.  19.], off 0.6 mm)
+   place_hover: jaws off by 7.6 mm [-5.1 -2.4 -5.2]
+   place_hover: jaws off by 2.1 mm [ 0.1  1.9 -1. ]
+   place_hover: jaws off by 1.5 mm [ 1.   0.5 -1. ]
+   place_hover: jaws off by 0.9 mm [ 0.8  0.4 -0.3]
+   place_hover: jaws [112.8  88.6  68.8] (target [112.   88.2  69. ], off 0.9 mm)
+   pre_place: jaws off by 2.7 mm [-1.6 -1.3  1.8]
+   pre_place: jaws off by 3.5 mm [-2.6 -2.1 -0.8]
+   worse than 2.7 mm: going back to the best position
+   pre_place: jaws [109.9  86.5  33.9] (target [112.   88.2  34. ], off 2.7 mm)
+   place: jaws [110.2  86.7  23.9] (target [112.   88.2  22. ], off 3.0 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+Load block 11/12 on the pick spot...
+Block 11 (CA): target [157.1 -88.2] mm, tilt 0 deg
+   pick_hover: jaws off by 6.7 mm [-1.4 -2.4 -6.1]
+   pick_hover: jaws off by 1.0 mm [ 0.4  0.3 -0.9]
+   pick_hover: jaws [105.4 150.3  65.2] (target [105. 150.  66.], off 1.0 mm)
+   pre_pick: jaws off by 3.5 mm [-1.6 -3.1 -0.5]
+   pre_pick: jaws off by 1.7 mm [ 1.1  1.  -0.7]
+   pre_pick: jaws off by 2.7 mm [-0.5 -1.2 -2.4]
+   worse than 1.7 mm: going back to the best position
+   pick: jaws [104.5 149.1  18.7] (target [105. 150.  19.], off 1.1 mm)

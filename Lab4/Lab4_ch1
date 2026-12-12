@@ -48,6 +48,7 @@ Usage (needs mecharm_INVK_advanced_group_09.py in the same folder)
     python3 challenge_letter_group_09.py --auto --feed-delay 6   # hands-off run (demo)
     python3 challenge_letter_group_09.py --start 11 --stop 11    # place only block 11
     python3 challenge_letter_group_09.py --check-jaw    # verify the jaw axis first
+    python3 challenge_letter_group_09.py --start 11 --holding --auto   # resume, arm holds block 11
 
 CALIBRATE WITH GROUP_SHIFT_X / CELL_OFFSETS AFTER MEASURING A BUILD (see that section).
 """
@@ -520,9 +521,23 @@ def gripper(mc, flag):
     time.sleep(lab3.GRIPPER_WAIT)
 
 
-def run_block(mc, plan, writer, open_flag, close_flag):
-    """Pick and place one block from the neutral pose, then return to the neutral pose."""
+def run_block(mc, plan, writer, open_flag, close_flag, holding=False):
+    """Pick and place one block from the neutral pose, then return to the neutral pose.
+
+    holding=True: the arm is already gripping this block somewhere (e.g. after an interrupted
+    run). Skip the pick and carry it from where the arm is now.
+    """
     k = plan["keys"]
+    if holding:
+        angles, _ = lab3.read_state(mc)
+        if angles is None:
+            raise SystemExit("--holding needs joint feedback from the robot")
+        q = np.radians(angles)
+        start = dict(k["pick_rise"], jaw=jaw_point(q), q=q)
+        print(f"   holding the block at jaws {np.round(start['jaw'], 1)}: carrying it from here")
+        q = move_path(mc, carry_path(start, k["place_hover"]), q, np.zeros(3), target=k["place_hover"])
+        place_part(mc, k, q, writer, open_flag)
+        return
     # neutral -> above the pick spot (single joint move: nothing nearby), check
     q = k["pick_hover"]["q"]
     single_move(mc, q)
@@ -538,6 +553,11 @@ def run_block(mc, plan, writer, open_flag, close_flag):
     # arc around the base to above the target (correction fades out: the target is re-measured)
     q = move_path(mc, carry_path(k["pick_rise"], k["place_hover"]), q, c, np.zeros(3),
                   target=k["place_hover"])
+    place_part(mc, k, q, writer, open_flag)
+
+
+def place_part(mc, k, q, writer, open_flag):
+    """From above the target: check, lower, check, release, lift off, return to neutral."""
     c, q = adjust_at(mc, k["place_hover"], q)
     log_row(writer, mc, k["place_hover"], c, q)
     # straight down to just above the release point, check again, straight down, release, up
@@ -618,11 +638,14 @@ def run_on_robot(cells, args):
         if input("Continue WITHOUT reading the robot (no feedback correction)? (y/n): ").strip().lower() != "y":
             raise SystemExit("Stopped. Fix the connection first.")
         lab3.BLIND_MODE = True
-    if not lab3.go_home(mc, args.auto):
+    if args.holding and lab3.BLIND_MODE:
+        raise SystemExit("--holding needs joint feedback from the robot")
+    if not args.holding and not lab3.go_home(mc, args.auto):
         input("Neutral pose not reached. Enter to continue anyway, Ctrl+C to stop. ")
     open_flag, close_flag = KNOWN_GRIPPER or lab3.calibrate_gripper(mc)
     mc = WideOpenGripper(mc, open_flag)
-    gripper(mc, open_flag)
+    if not args.holding:                    # never drop a block the arm is holding
+        gripper(mc, open_flag)
     if args.check_jaw:
         check_jaw_axis(mc, open_flag)
 
@@ -638,7 +661,10 @@ def run_on_robot(cells, args):
                 if i > args.stop:
                     break
                 single = not PICK_SLOTS
-                if args.auto:
+                holding = args.holding and i == args.start
+                if holding:
+                    pass                          # already gripping this block: no loading, no prompt
+                elif args.auto:
                     if single:
                         print(f"\nLoad block {i}/{len(cells)} on the pick spot...")
                         time.sleep(max(args.feed_delay, 0.0))
@@ -653,7 +679,7 @@ def run_on_robot(cells, args):
                     print(f"   WARNING: {w}")
                 print(f"Block {i} ({cell['name']}): target {np.round(target_xy(cell, place_off), 1)} mm, "
                       f"tilt {cell['tilt']:.0f} deg")
-                run_block(mc, plan, writer, open_flag, close_flag)
+                run_block(mc, plan, writer, open_flag, close_flag, holding)
                 f.flush()
                 placed += 1
         finally:
@@ -670,6 +696,9 @@ def main():
     parser.add_argument("--start", type=int, default=1, help="resume from this block number")
     parser.add_argument("--stop", type=int, default=99, help="stop after this block number (test one block)")
     parser.add_argument("--check-jaw", action="store_true", help="verify the jaw-opening axis on the robot first")
+    parser.add_argument("--holding", action="store_true",
+                        help="the arm is already gripping block --start (after an interrupted run): "
+                             "carry it from where it is; no neutral pose or gripper open first")
     args = parser.parse_args()
 
     lab3.SPEED, lab3.MOVE_TIME, lab3.GRIPPER_WAIT, lab3.LOG_FILE = SPEED_PCT, MOVE_TIME_S, GRIPPER_WAIT_S, LOG_FILE
