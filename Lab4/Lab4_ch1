@@ -459,13 +459,17 @@ def stream(mc, qs):
 
 
 def move_path(mc, pts, q_from, corr_start, corr_end=None, target=None):
-    """Stream a path; if it cannot be solved cleanly, fall back to one move to its end."""
+    """Stream a path. If it cannot be solved with the correction (e.g. at the edge of reach), stream
+    it without the correction; if even that fails, make one move to the planned end pose."""
     try:
         qs = solve_path(pts, q_from, corr_start, corr_end)
     except RuntimeError as exc:
-        print(f"   WARNING: {exc}; moving there in one step instead")
-        end = corr_start if corr_end is None else corr_end
-        qs = [solve_key(target, q_from, end)[0]]
+        print(f"   WARNING: {exc}; using the planned path without correction")
+        try:
+            qs = solve_path(pts, q_from, np.zeros(3))
+        except RuntimeError:
+            print("   WARNING: planned path not solvable from here; one move to the planned pose")
+            qs = [target["q"]]
     stream(mc, qs)
     return qs[-1]
 
@@ -543,7 +547,8 @@ def run_block(mc, plan, writer, open_flag, close_flag):
     q = move_path(mc, line_path(k["pre_place"], k["place"]), q, c, target=k["place"])
     log_row(writer, mc, k["place"], c, q)
     gripper(mc, open_flag)
-    move_path(mc, line_path(k["place"], k["place_retreat"]), q, c, target=k["place_retreat"])
+    # lift off; the correction fades out so the end point is the planned (reachable) one
+    move_path(mc, line_path(k["place"], k["place_retreat"]), q, c, np.zeros(3), target=k["place_retreat"])
     if not lab3.go_home(mc, True):
         input("Neutral pose not reached. Enter to continue anyway, Ctrl+C to stop. ")
 
