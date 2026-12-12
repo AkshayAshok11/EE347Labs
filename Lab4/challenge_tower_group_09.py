@@ -50,7 +50,8 @@ Motion and feedback (from Challenge 1, see Lab4/HANDOFF.md)
 Small IK-solved Cartesian steps streamed to the arm (vertical lines at grips / releases, an arc
 around the base for carrying). Jaw position from the measured joints, checked at every approach
 point and 12 mm above every release, keeping the best nudge. Grip check: arm short of / beside the
-grip point with the fingers open -> back out, retry once, else stop.
+grip point with the fingers open -> back out and retry once with the measured miss added to the
+final descent (the arm's own drift there is repeatable), else stop.
 
 Usage (needs mecharm_INVK_advanced_group_09.py in the same folder)
 -----
@@ -681,25 +682,25 @@ def gripper(mc, flag):
 
 
 class GripFailed(Exception):
-    pass
+    """Carries the measured jaw error at the grip point (target - measured), for the retry."""
 
 
 def grip_ok(mc, key):
     """After the approach (fingers open around the cube): did the arm get there unobstructed?"""
     jaw_meas, _ = measured_jaw(mc)
     if jaw_meas is None:
-        return True
+        return True, np.zeros(3)
     d = jaw_meas - key["jaw"]
     axis = key_rotation(key)[:, 2]
     along = float(d @ axis)
     across = float(np.linalg.norm(d - along * axis))
     if along < -GRIP_CHECK_MM or across > GRIP_CHECK_MM:
         print(f"   GRIP CHECK FAILED: {-along:.1f} mm short, {across:.1f} mm to the side (a finger hit the cube?)")
-        return False
-    return True
+        return False, -d
+    return True, -d
 
 
-def robot_action(mc, take, place, writer, open_flag, close_flag):
+def robot_action(mc, take, place, writer, open_flag, close_flag, learned=np.zeros(3)):
     """Neutral -> above -> straight down -> grip -> straight up -> carry arc -> above -> check ->
     lower -> check -> release -> straight up -> neutral."""
     if take["entry"]:                                          # detour around a tall stack
@@ -710,12 +711,16 @@ def robot_action(mc, take, place, writer, open_flag, close_flag):
         single_move(mc, q)
     c, q = adjust_at(mc, take["pre"], q)
     log_row(writer, mc, take["pre"], c, q)
-    q = move_path(mc, line_path(take["pre"], take["grip"]), q, c, target=take["grip"])
+    if np.any(learned):                     # retry: the descent drifted by this much last time
+        print(f"   retry: correcting the descent by {np.round(learned, 1)} mm (learned from the failed grip)")
+    q = move_path(mc, line_path(take["pre"], take["grip"]), q, c, c + learned, target=take["grip"])
+    c = c + learned
     log_row(writer, mc, take["grip"], c, q)
-    if not grip_ok(mc, take["grip"]):
+    ok, grip_err = grip_ok(mc, take["grip"])
+    if not ok:
         move_path(mc, line_path(take["grip"], take["pre"]), q, c, np.zeros(3), target=take["pre"])
         lab3.go_home(mc, True)
-        raise GripFailed(take["grip"]["name"])
+        raise GripFailed(learned + grip_err)
     gripper(mc, close_flag)
     q = move_path(mc, line_path(take["grip"], take["back"]), q, c, np.zeros(3), target=take["back"])
     q = move_path(mc, take["carry"], q, np.zeros(3), target=place["pre"])
@@ -778,11 +783,14 @@ def run_on_robot(args, moves):
                 print(f"\n=== Step {n}: ROBOT: {label} ===")
                 try:
                     robot_action(mc, t, p, writer, open_flag, close_flag)
-                except GripFailed:
+                except GripFailed as fail:
+                    learned = np.asarray(fail.args[0], dtype=float)
+                    if np.linalg.norm(learned) > MAX_CORRECTION_MM:
+                        learned = learned * (MAX_CORRECTION_MM / np.linalg.norm(learned))
                     print("   Retrying this step once (square the block up if it was pushed).")
                     time.sleep(max(args.human_delay, 3.0))
                     try:
-                        robot_action(mc, t, p, writer, open_flag, close_flag)
+                        robot_action(mc, t, p, writer, open_flag, close_flag, learned)
                     except GripFailed:
                         raise SystemExit(f"Step {n}: grip failed twice. Fix the block, then resume with --start {n}.")
                 f.flush()
