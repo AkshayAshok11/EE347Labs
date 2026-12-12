@@ -113,29 +113,32 @@ Compare `meas_jaw_*` with `target_jaw_*`.
 
 # Challenge 2 (Coordinated Tower Manipulation): `Lab4/challenge_tower_group_09.py`
 
-Written 2026-12-12 from the lab document spec and the Challenge 1 lessons. The dry run passes on
-the Mac and the Pi (it is in `~/Downloads/lab4` on the Pi). It has **not run on the arm yet**.
+**Status (2026-12-12):** redesigned after the first try on the arm. The dry run (every path plus a
+collision check) and a fake-robot simulation are clean. It is on the Pi (the dry run takes about
+97 s there). It has **not run on the arm** in this version.
 
-- **Sequence (spec):** the robot and the team member alternate, robot first. Deconstruction at
-  tower A: R takes L5 to slot S1, H takes L4, R takes L3 to S2, H takes L2, R takes L1 to S3.
-  Rebuild at tower B, in the original block order: R places L1 (from S3), H places L2, R places L3
-  (from S2), H places L4, R places L5 (from S1). The robot handles 3 blocks in each phase and the
-  team member 2. Team-member turns are timed waits (`--human-delay`, default 8 s) with the arm at
-  neutral, so there is no input during `--auto`. `--step` waits for Enter instead (practice only).
-  No poses are drag-taught.
-- **Layout:** tower A at r = 225, -20 deg. Tower B at r = 225, +20 deg. Staging S1-S3 at
-  r = 215, -55 / -75 / -95 deg. The team member works from the far side.
-- **Grip from the side (user request):** the fingers close on the faces that point tangentially.
-  The gripper is horizontal for heights of 50 mm and up (L2-L5); a vertical gripper cannot reach
-  the 190 mm tower top. At table height (L1, staging) the same side grip is tilted 50 deg from
-  vertical (a horizontal gripper there is unreachable / would hit the table). Every grip and
-  release is approached straight along the gripper axis from 45 mm back.
-- **Feedback and safety:** a jaw-position check at each approach point and 12 mm above each
-  release (capped nudges). Release is 5 mm above the support. Grip check: if the arm is more than
-  4 mm short of, or beside, the grip point with the fingers still open, it backs out, goes to
-  neutral, retries once, then stops with a `--start n` resume hint.
-- **Main risk:** the open fingers clear a 38.1 mm cube by only about 1 mm per side. The simulation
-  with servo play lands the grip 1.3-2.5 mm off across the fingers. Measure the real maximum
-  opening (`test_gripper.py`, `GRIPPER_OPEN_VALUE` is in Challenge 1) and set tower A up exactly on
-  its tape, faces square to the line from the base.
+- **First try (side-grip version, kept as `challenge_tower_group_09_sidegrip_backup.py`):** the
+  towers were 225 mm out and the gripper was horizontal. The grip check fired on the first
+  approach, the second approach closed above the tower ("as if a sixth block"), and the block was
+  carried far to the right. The Pi then crashed; there were no logs, probably a power dip with the
+  arm fully stretched. The user asked to stay in the Challenge 1 workspace and to consider
+  collisions.
+- **Gripper facts:** the open pad gap is about 42 mm (1.95 mm per side around a 38.1 mm cube). It
+  cannot open wider: state 0 and `set_gripper_value(100, speed, 1)` both read 98. Fingers are
+  23 mm long with 21 mm wide pads. The body is 110 x 90 x 60 mm per the listing, modelled as
+  90 x 90 across.
+- **Reach facts:** a vertical gripper cannot reach a jaw height of 171 mm (the top block) anywhere;
+  its limit is about 133 mm at r <= 164. At r = 120 the top level needs only about 6 deg of tilt.
+- **Layout:** tower A at r = 120, -55 deg (68.8, -98.3). Tower B at r = 120, +55 deg (68.8, 98.3).
+  Slots S1 / S2 / S3 at r = 175, -24 / 0 / +24 deg.
+- **Grips:** vertical, from above, everywhere except level 5. Level 5 is tilted (grip 6 deg,
+  approach 26 deg; release 8 deg, approach 28 deg), with the jaws closing across the radius, so a
+  tilt change during the vertical approach keeps the finger clearance. Tipped releases aim inward
+  by `settle_mm`.
+- **Collision model (dry run):** link capsules, gripper body and fingers, the carried block, the
+  table, the robot base, and the towers / slots as they stand at each step. Carries stay above
+  nearby stacks (zone = body corner + block corner + 5 mm). Moves to and from neutral detour (an
+  arc around the base or pulled in) when the direct joint move would hit a tall stack.
+- **Sequence and spec** are unchanged: robot first, alternating, robot 3 + human 2 in each phase,
+  timed human turns, IK only, home at the end.
 - **Run detached:** `(echo | setsid nohup python3 -u challenge_tower_group_09.py --auto > tower_run.log 2>&1 &)`
