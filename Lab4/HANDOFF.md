@@ -134,10 +134,22 @@ collision check) and a fake-robot simulation are clean. It is on the Pi (the dry
   (a finger on top of the block), and in step 5 (L1) it was 4.7 mm to the side. That is consistent
   with the tower blocks sitting a few mm off their marks against the 1.95 mm finger clearance. The
   user then asked to move the towers away from the base.
-- **Layout (current):** tower A at (75, -120), tower B at (75, +120) (`TOWER_A_XY` / `TOWER_B_XY`),
-  141 mm out at 58 deg. The top level now tilts 10 deg to grip and 12 deg to release (settle 4.4 mm),
-  and the approach above tower B uses the full 30 deg `MAX_TILT_DEG`. Layout plots: `ch2_layout_xy.png`.
-  Slots S1 / S2 / S3 at r = 175, -24 / 0 / +24 deg.
+- **Run at (75, +/-120):** the robot handled steps 1-10 (`robot_logs/tower_run_xy_*`). Step 5 grip
+  checks fired falsely: the check compared the jaw with the TARGET, so normal servo sag (2-7 mm, always
+  down / inward) looked like a hit. The retry also learned the height error and sent the jaws 10 mm low.
+  The placement of L1 on B stopped 6.6 mm high (blocked near the base), and the user said tower B was
+  too close to the base.
+- **Tuning (2026-12-12, data in `robot_logs/`):** the grip check now flags only an arm stopped
+  `BLOCKED_LAG_MM` = 3.5 mm SHORT of its COMMAND along the approach (sag goes the other way). The
+  retry learns only the sideways miss. The approach above a grip / release shrinks (40 down to
+  27 mm) where 40 is out of reach. A carry stays above stacks by a tipped block's low corner.
+- **Layout (current):** tower A at (85, -140), tower B at (85, +140) (164 mm out; 102 mm from S1 / S3
+  for the gripper body). Level 5: grip 16 deg, release 18 deg (settle 6.8 mm, aimed inward), approach
+  tilt 30 deg (= `MAX_TILT_DEG`). (100, +/-125) collided (S1 only 81 mm away); (90..80, +/-135..145)
+  were clean.
+- **Saved plan:** `python3 challenge_tower_group_09.py --dry-run --save-plan` (on the Mac, ~10 s) writes
+  `tower_plan.json`. Copy it to the Pi next to the script; a run loads it in 0.01 s if the layout
+  signature matches, else it plans on the Pi (~1 min). Use `--replan` to force planning.
 - **Grips:** vertical, from above, everywhere except level 5. Level 5 is tilted (grip 6 deg,
   approach 26 deg; release 8 deg, approach 28 deg), with the jaws closing across the radius, so a
   tilt change during the vertical approach keeps the finger clearance. Tipped releases aim inward

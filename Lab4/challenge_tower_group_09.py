@@ -21,8 +21,8 @@ Sequence (levels from the table: L1 = bottom ... L5 = top)
 Layout: inside the Challenge 1 workspace (where placements were accurate)
 -------------------------------------------------------------------------
     (mm from the point under J1, +x forward, +y left; see TOWER_A / TOWER_B / STAGING)
-        tower B  (75, +120)              S3  S2  S1  slots r=175 at +24 / 0 / -24 deg
-                                                             tower A  (75, -120)
+        tower B  (85, +140)              S3  S2  S1  slots r=175 at +24 / 0 / -24 deg
+                                                             tower A  (85, -140)
                                 [robot]
   Build tower A square to the line from the base centre, on its tape. The team member keeps the
   two blocks they remove off the table until they place them on tower B.
@@ -80,8 +80,9 @@ from mecharm_INVK_advanced_group_09 import forward_kinematics, residuals, solve_
 BLOCK = 38.1
 H = BLOCK / 2.0
 LEVELS = 5
-TOWER_A_XY = (75.0, -120.0)     # original tower centre (x, y mm); robot's right
-TOWER_B_XY = (75.0, 120.0)      # rebuilt tower centre; robot's left
+TOWER_A_XY = (85.0, -140.0)     # original tower centre (x, y mm); robot's right, 164 mm out
+TOWER_B_XY = (85.0, 140.0)      # rebuilt tower centre; robot's left. At 141 mm the arm sagged / was blocked
+                                # near the base; this spot also keeps 102 mm from S1 / S3 (gripper body room)
 STAGING = [(175.0, -24.0), (175.0, 0.0), (175.0, 24.0)]   # S1, S2, S3 (73 mm apart: gripper body room)
 
 # ============================================================================
@@ -90,6 +91,7 @@ STAGING = [(175.0, -24.0), (175.0, 0.0), (175.0, 24.0)]   # S1, S2, S3 (73 mm ap
 TCP_OFFSET_MM = 60.0            # flange -> jaw centre (Challenge 1)
 JAW_AXIS = "x"                  # tool axis the jaws open along (verified in Challenge 1)
 APPROACH_MM = 40.0              # vertical approach / lift height above grip and release points
+MIN_APPROACH_MM = H + 8.0       # shortest allowed (fingertips ~5 mm above the cube top) where 40 is out of reach
 ABOVE_MM = 12.0                 # extra check this far above a release point
 PLACE_CLEARANCE_MM = 4.0        # flat block released this far above its support
 TILT_CORNER_CLEARANCE_MM = 1.0  # tipped block: lowest edge this far above its support
@@ -127,7 +129,9 @@ ADJUST_ITERS = 3
 ADJUST_GAIN = 0.7
 MAX_CORRECTION_MM = 12.0
 ABOVE_MAX_NUDGE_MM = 4.0
-GRIP_CHECK_MM = 4.0
+BLOCKED_LAG_MM = 3.5            # grip check: arm stopped this far SHORT of its command along the approach = blocked
+                                # (normal servo sag is the other way: 2-7 mm past / below the command)
+PLAN_FILE = "tower_plan.json"   # paths planned on a computer (--dry-run --save-plan); the Pi loads them
 HUMAN_TURN_S = 8.0
 LOG_FILE = "tower_log.csv"
 HOME_Q = np.zeros(6)
@@ -227,6 +231,18 @@ def settle_mm(tilt_deg):
     return H * (1.0 - np.cos(t) + np.sin(t))
 
 
+def approach_key(name, below, psi, min_t):
+    """Key straight above `below` (jaw xyz): APPROACH_MM up if reachable, else as high as reachable down to
+    MIN_APPROACH_MM. Tilt = the larger of min_t and what that height needs."""
+    for up in np.arange(APPROACH_MM, MIN_APPROACH_MM - 0.1, -4.0):
+        jaw = np.asarray(below, dtype=float) + np.array([0, 0, up])
+        try:
+            return make_key(name, jaw, psi, max(min_t, min_tilt(jaw, psi)))
+        except RuntimeError:
+            continue
+    raise RuntimeError(f"{name}: no reachable approach above {np.round(below, 1)}")
+
+
 def make_key(name, jaw, psi, tilt):
     return dict(name=name, step=name.split("_")[-1], jaw=np.asarray(jaw, dtype=float), psi=psi, tilt=tilt)
 
@@ -244,9 +260,8 @@ def take_keys(tag, spot, xy, level, ref_psi=None):
     gz = level_z(level)
     grip = make_key(f"{tag}_grip", (*xy, gz), psi, 0.0)
     grip["tilt"] = min_tilt(grip["jaw"], psi)
-    pre_jaw = (*xy, gz + APPROACH_MM)
-    pre = make_key(f"{tag}_pre", pre_jaw, psi, max(grip["tilt"], min_tilt(pre_jaw, psi)))
-    back = make_key(f"{tag}_back", pre_jaw, psi, pre["tilt"])
+    pre = approach_key(f"{tag}_pre", grip["jaw"], psi, grip["tilt"])
+    back = make_key(f"{tag}_back", pre["jaw"], psi, pre["tilt"])
     return dict(pre=pre, grip=grip, back=back, level=level, spot=spot, xy=np.asarray(xy))
 
 
@@ -264,9 +279,10 @@ def place_keys(tag, spot, xy, level, ref_psi=None):
         release = make_key(f"{tag}_release", (*rxy, rz), psi, tilt)
     above_jaw = release["jaw"] + np.array([0, 0, ABOVE_MM])
     above = make_key(f"{tag}_above", above_jaw, psi, max(release["tilt"], min_tilt(above_jaw, psi)))
-    pre_jaw = release["jaw"] + np.array([0, 0, APPROACH_MM])
-    pre = make_key(f"{tag}_pre", pre_jaw, psi, max(above["tilt"], min_tilt(pre_jaw, psi)))
-    back = make_key(f"{tag}_back", pre_jaw, psi, pre["tilt"])
+    pre = approach_key(f"{tag}_pre", release["jaw"], psi, above["tilt"])
+    if pre["jaw"][2] < above["jaw"][2]:
+        pre = make_key(f"{tag}_pre", above["jaw"], psi, above["tilt"])
+    back = make_key(f"{tag}_back", pre["jaw"], psi, pre["tilt"])
     return dict(pre=pre, above=above, release=release, back=back, level=level, spot=spot, xy=np.asarray(xy))
 
 
@@ -319,7 +335,8 @@ def carry_path(a, b, stacks=()):
     reach_r = np.hypot(BODY_HALF_X, BODY_HALF_Y) + H * np.sqrt(2) + 5.0   # body corner + block corner
     for xy, top in stacks:
         d = np.array([np.hypot(*(p[0][:2] - xy)) for p in pts])
-        zs = np.where(d < reach_r, np.maximum(zs, top + H + STACK_CLEAR_MM), zs)
+        low = H * (np.cos(np.deg2rad(MAX_TILT_DEG)) + np.sin(np.deg2rad(MAX_TILT_DEG)))   # tipped block's low corner
+        zs = np.where(d < reach_r, np.maximum(zs, top + low + STACK_CLEAR_MM), zs)
     zs[-1] = b["jaw"][2]
     for i in range(len(zs) - 2, -1, -1):               # rise ahead of a stack, at most 45 deg
         zs[i] = max(zs[i], zs[i + 1] - STEP_MM)
@@ -685,19 +702,21 @@ class GripFailed(Exception):
     """Carries the measured jaw error at the grip point (target - measured), for the retry."""
 
 
-def grip_ok(mc, key):
-    """After the approach (fingers open around the cube): did the arm get there unobstructed?"""
+def grip_ok(mc, key, q_cmd):
+    """Fingers open around the cube: was the arm stopped before reaching its command (a finger on the
+    cube)? Returns (ok, sideways miss to learn: target - measured, across the approach only)."""
     jaw_meas, _ = measured_jaw(mc)
     if jaw_meas is None:
         return True, np.zeros(3)
-    d = jaw_meas - key["jaw"]
     axis = key_rotation(key)[:, 2]
-    along = float(d @ axis)
-    across = float(np.linalg.norm(d - along * axis))
-    if along < -GRIP_CHECK_MM or across > GRIP_CHECK_MM:
-        print(f"   GRIP CHECK FAILED: {-along:.1f} mm short, {across:.1f} mm to the side (a finger hit the cube?)")
-        return False, -d
-    return True, -d
+    lag = jaw_meas - jaw_point(q_cmd)
+    short = -float(lag @ axis)                      # > 0: stopped before the commanded point
+    miss = key["jaw"] - jaw_meas
+    miss_side = miss - (miss @ axis) * axis
+    if short > BLOCKED_LAG_MM:
+        print(f"   GRIP CHECK FAILED: the arm stopped {short:.1f} mm before its target (a finger on the cube?)")
+        return False, miss_side
+    return True, miss_side
 
 
 def robot_action(mc, take, place, writer, open_flag, close_flag, learned=np.zeros(3)):
@@ -712,11 +731,11 @@ def robot_action(mc, take, place, writer, open_flag, close_flag, learned=np.zero
     c, q = adjust_at(mc, take["pre"], q)
     log_row(writer, mc, take["pre"], c, q)
     if np.any(learned):                     # retry: the descent drifted by this much last time
-        print(f"   retry: correcting the descent by {np.round(learned, 1)} mm (learned from the failed grip)")
+        print(f"   retry: shifting the descent {np.round(learned, 1)} mm sideways (learned from the failed grip)")
     q = move_path(mc, line_path(take["pre"], take["grip"]), q, c, c + learned, target=take["grip"])
     c = c + learned
     log_row(writer, mc, take["grip"], c, q)
-    ok, grip_err = grip_ok(mc, take["grip"])
+    ok, grip_err = grip_ok(mc, take["grip"], q)
     if not ok:
         move_path(mc, line_path(take["grip"], take["pre"]), q, c, np.zeros(3), target=take["pre"])
         lab3.go_home(mc, True)
@@ -750,6 +769,73 @@ def human_turn(n, action, level, args):
         for left in range(int(round(args.human_delay)), 0, -1):
             print(f"    {left} s", flush=True)
             time.sleep(1)
+
+
+def _key_to_json(k):
+    if k is None:
+        return None
+    return {"name": k["name"], "step": k["step"], "jaw": list(map(float, k["jaw"])), "psi": float(k["psi"]),
+            "tilt": float(k["tilt"]), "q": list(map(float, k["q"])) if "q" in k else None}
+
+
+def _key_from_json(d):
+    if d is None:
+        return None
+    k = dict(d, jaw=np.array(d["jaw"]))
+    if d["q"] is not None:
+        k["q"] = np.array(d["q"])
+    else:
+        k.pop("q")
+    return k
+
+
+def layout_signature():
+    """Everything the plan depends on; a saved plan is used only if this matches."""
+    import hashlib
+    keys = ["BLOCK", "TOWER_A_XY", "TOWER_B_XY", "STAGING", "TCP_OFFSET_MM", "JAW_AXIS", "APPROACH_MM", "ABOVE_MM",
+            "PLACE_CLEARANCE_MM", "TILT_CORNER_CLEARANCE_MM", "MIN_APPROACH_MM", "TILT_REACH_MARGIN_MM", "MAX_TILT_DEG", "CARRY_LIFT_MM",
+            "STACK_CLEAR_MM", "STEP_MM", "STEP_DEG", "SEQUENCE", "DETOURS", "BODY_HALF_X", "BODY_HALF_Y"]
+    blob = repr([globals()[k] for k in keys]) + repr(list(lab3.DH_PARAMETERS)) + repr([round(float(v), 6) for v in lab3.JOINT_LOWER_RAD])
+    return hashlib.sha1(blob.encode()).hexdigest()[:12]
+
+
+def save_plan(moves, path):
+    import json
+    data = {"signature": layout_signature(), "moves": []}
+    for n, label, t, p in moves:
+        data["moves"].append({
+            "n": n, "label": label,
+            "take": {k: _key_to_json(t[k]) for k in ("pre", "grip", "back", "entry")} | {
+                "level": t["level"], "spot": t["spot"], "xy": list(map(float, t["xy"])),
+                "carry": [[list(map(float, j)), float(ps), float(tl)] for j, ps, tl in t["carry"]]},
+            "place": {k: _key_to_json(p[k]) for k in ("pre", "above", "release", "back", "exit")} | {
+                "level": p["level"], "spot": p["spot"], "xy": list(map(float, p["xy"]))}})
+    with open(path, "w") as f:
+        json.dump(data, f)
+    print(f"Plan saved to {path} (signature {data['signature']})")
+
+
+def load_plan(path):
+    """Saved moves if the file exists and matches this layout, else None."""
+    import json
+    import os
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        data = json.load(f)
+    if data.get("signature") != layout_signature():
+        print(f"{path} was planned for a different layout / settings: planning again")
+        return None
+    moves = []
+    for m in data["moves"]:
+        t = {k: _key_from_json(m["take"][k]) for k in ("pre", "grip", "back", "entry")}
+        t.update(level=m["take"]["level"], spot=m["take"]["spot"], xy=np.array(m["take"]["xy"]),
+                 carry=[(np.array(j), ps, tl) for j, ps, tl in m["take"]["carry"]])
+        p = {k: _key_from_json(m["place"][k]) for k in ("pre", "above", "release", "back", "exit")}
+        p.update(level=m["place"]["level"], spot=m["place"]["spot"], xy=np.array(m["place"]["xy"]))
+        moves.append((m["n"], m["label"], t, p))
+    print(f"Loaded the saved plan from {path} (signature {data['signature']}): no planning needed")
+    return moves
 
 
 def run_on_robot(args, moves):
@@ -808,23 +894,30 @@ def main():
     parser.add_argument("--human-delay", type=float, default=HUMAN_TURN_S, help="seconds per team-member turn")
     parser.add_argument("--start", type=int, default=1, help="start at this step (1-10)")
     parser.add_argument("--stop", type=int, default=10, help="stop after this step")
+    parser.add_argument("--save-plan", action="store_true", help=f"with --dry-run: save the plan to {PLAN_FILE}")
+    parser.add_argument("--replan", action="store_true", help=f"ignore {PLAN_FILE} and plan here")
     args = parser.parse_args()
 
     lab3.SPEED, lab3.MOVE_TIME, lab3.GRIPPER_WAIT = SPEED_PCT, MOVE_TIME_S, GRIPPER_WAIT_S
     lab3.TCP_OFFSET_MM = TCP_OFFSET_MM
     spots = {s: spot_xy(s) for s in ("A", "B", "S1", "S2", "S3")}
     print("Layout (x, y mm): " + ", ".join(f"{k} {np.round(v, 1)}" for k, v in spots.items()))
-    moves = robot_moves()
+    cached = None if (args.dry_run or args.replan) else load_plan(PLAN_FILE)
+    moves = cached or robot_moves()
     print(f"\n{'step':>4}  {'robot action':<40}{'tilt pre/grip':>14}{'tilt pre/release':>18}{'pts':>6}  checks")
     bad = False
     for n, label, t, p in moves:
-        pts, warn = plan_move(n, t, p, full=args.dry_run)
+        pts, warn = (0, []) if cached else plan_move(n, t, p, full=args.dry_run)
         bad |= bool(warn)
         print(f"{n:>4}  {label:<40}{t['pre']['tilt']:>7.0f}/{t['grip']['tilt']:<6.0f}"
               f"{p['pre']['tilt']:>10.0f}/{p['release']['tilt']:<7.0f}{pts:>6}  {'; '.join(warn) or 'ok'}")
     print("\nSequence: " + " | ".join(f"{n}:{a[0].upper()} {b} L{lv}" for n, (a, b, lv, _) in enumerate(SEQUENCE, 1)))
     if args.dry_run:
         print("\nDRY RUN: " + ("PROBLEMS FOUND (see checks)" if bad else "all paths solved, no collisions found"))
+        if args.save_plan and not bad:
+            save_plan(moves, PLAN_FILE)
+        elif args.save_plan:
+            print("Plan NOT saved: fix the problems first.")
         return
     if not args.auto and not args.step:
         input("\nCheck the plan. Press Enter to start the robot... ")
