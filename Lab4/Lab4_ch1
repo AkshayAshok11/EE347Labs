@@ -3,46 +3,56 @@
 The letter lies SIDEWAYS (top view, robot base at the bottom, +x = away from the robot,
 +y = left). The letter's apex points to the robot's RIGHT (-y):
 
-    far (+x)   F4 F3 F2 F1 F0        <- far row, 5 blocks (gripper tilted outward)
+    far (+x)   F4 F3 F2 F1 F0        <- far row, 5 blocks (gripper tilted outward: reach)
                      MB    CA        <- middle bar (between F2/N2) and top cap (between F0/N0)
     near       N4 N3 N2 N1 N0        <- near row, 5 blocks
     (robot base below)              left (+y) = letter BOTTOM ... right (-y) = letter TOP
 
-    Rows: 5 blocks each. Cap: 1. Middle bar: 1. Total 12 (bonus +10 if the blind read passes).
-    Blocks are 1.5 in (38.1 mm) cubes.
+    Placement order: 1-5 = F0..F4, 6-10 = N0..N4, 11 = CA, 12 = MB.
+    Total 12 blocks (bonus +10 if the blind read passes). Blocks are 1.5 in (38.1 mm) cubes.
     Tell the TA: the BOTTOM of the letter is the side on the robot's LEFT (the +y end).
 
 Method
 ------
-* Inverse kinematics only: every waypoint is solved with the Lab 3 pose-error IK
+* Inverse kinematics only: every pose is solved with the Lab 3 pose-error IK
   (mecharm_INVK_advanced_group_09.py) and sent with send_angles. No drag-teaching.
-* Pick-and-place per block: hover -> descend -> close -> rise -> hover over target ->
-  descend -> open -> retreat. The position error measured at
-  each hover point is built into the descent (no shifting at the bottom). Every move is logged
-  to CSV and the arm returns to the neutral pose after each block.
-* Placement order: far row, near row (each from the -y end toward the pick side), then the
-  cap, then the middle bar.
-* Gripper yaw is set per block so the open jaws never straddle a neighbour:
+* Clean world-space motion. send_angles moves the joints, not the hand, and the firmware does
+  not synchronise the joints, so one long send_angles makes a curved, lopsided path. Every move
+  near the blocks is therefore split into small Cartesian steps (STEP_MM), each solved with the
+  IK and streamed to the arm:
+    - descents and rises are straight vertical lines,
+    - the carry from the pick spot to the target is an arc around the base (radius, angle and
+      height change evenly, with a small lift in the middle), so the hand never cuts across
+      the base and the wrist turns gradually.
+  Only the moves to and from the neutral pose (no block near) are single joint moves.
+* Feedback at the HOVER points only: the jaw position is computed from the measured joint
+  angles (FK matches the robot to ~0.1 mm) and the arm is nudged until it is within
+  ADJUST_TOL_MM. That correction is carried into the descent, so nothing shifts at the bottom.
+* Gripper yaw: the jaws are symmetric, so each yaw has two choices 180 deg apart. The place yaw
+  is the one closest to the pick yaw, so every block of a group is held and released the same
+  way (consistent, calibratable errors) and the wrist turns as little as possible.
     row blocks     (neighbours along y) -> jaws open along world x
     cap and middle (neighbours along x) -> jaws open along world y
-  Blocks are cubes, so rotating one in the gripper does not matter.
-* Blocks are hand-fed at ONE pick spot (the allowed alternative strategy), or taken
-  from PICK_SLOTS if you fill that list in.
+* Far row: a vertical gripper reaches only ~200 mm, so these blocks are placed tilted outward by
+  the smallest angle that reaches (FAR_TILTS). The tipped block is lowered until its low edge is
+  TILT_CORNER_CLEARANCE_MM above the table, then released; it rocks flat about that edge and
+  moves outward by tilt_settle_mm(), which the target already allows for.
+* Arm returns to the neutral pose after every block.
 
 Usage (needs mecharm_INVK_advanced_group_09.py in the same folder)
 -----
-    python3 challenge_letter_group_09.py --dry-run      # plan + checks, no robot
-    python3 challenge_letter_group_09.py --check-jaw    # on robot: verify the jaw axis first
+    python3 challenge_letter_group_09.py --dry-run      # full plan + path checks, no robot
     python3 challenge_letter_group_09.py                # on robot, console between blocks
-    python3 challenge_letter_group_09.py --auto --feed-delay 6   # hands-off run (6 s to load)
-    python3 challenge_letter_group_09.py --start 5      # resume from block 5
-    python3 challenge_letter_group_09.py --start 11 --stop 11   # place only block 11
+    python3 challenge_letter_group_09.py --auto --feed-delay 6   # hands-off run (demo)
+    python3 challenge_letter_group_09.py --start 11 --stop 11    # place only block 11
+    python3 challenge_letter_group_09.py --check-jaw    # verify the jaw axis first
 
-EDIT THE "LAYOUT / CALIBRATION" SECTION BEFORE RUNNING ON THE ROBOT.
+CALIBRATE WITH GROUP_SHIFT_X / CELL_OFFSETS AFTER MEASURING A BUILD (see that section).
 """
 
 import argparse
 import csv
+import math
 import time
 
 import numpy as np
@@ -53,83 +63,95 @@ from mecharm_INVK_advanced_group_09 import (
 )
 
 # ============================================================================
-# LAYOUT / CALIBRATION  (mm, base frame, table at z = 0)
+# LAYOUT  (mm, base frame: origin on the table under J1, +x away from the robot, z up)
 # ============================================================================
 BLOCK = 38.1                    # block edge length (1.5 in)
 COL_GAP = 10.0                  # edge gap between the cap / middle bar and the two rows
 ROW_GAP = 6.0                   # edge gap between blocks within a row (<< 40 mm limit)
-# Reach note: with a vertical gripper the arm reaches only ~200 mm from J1 at hover height, and the
-# jaws cannot go closer than ~100 mm to J1 (they touch the base; measured by hand with
-# survey_reach.py). The far row is therefore placed with the gripper tilted outward by
-# FAR_TILT_DEG (~233 mm reach at 15 deg; measured ~244 mm at 18 deg). A tilted block is released
-# slightly tipped and rocks flat, moving outward by tilt_settle_mm(); the target is pulled in by
-# that much and the release height is raised so the lowest corner clears the table.
-# The near row's inner edge is ~93 mm from J1.
-FAR_TILT_DEG = 15.0
-FAR_UNTILTED = ()   # far-row blocks placed with the gripper vertical
-FAR_X = {}                      # per-block x (mm) for far-row blocks, e.g. {"F1": 190.0, "F2": 195.0}.
-                                # Missing blocks use the row's x. A vertical gripper reaches only
-                                # ~195 mm from J1, so these must be small enough to be in reach.
-                                # The middle bar (block 12) is always centred between F2 and N2.
-LETTER_CENTER = (160.1, 0.0)    # x, y of the letter centre (the crossbar centre)
+LETTER_CENTER = (160.1, 0.0)    # x, y of the middle column (near row at x - 48.1, far at x + 48.1)
+
+# Smallest outward tilt (deg) that reaches each far-row block, with ~6 mm to spare for
+# corrections (computed with this file's IK; re-check with --dry-run if the layout changes).
+FAR_TILTS = {"F0": 13.0, "F1": 8.0, "F2": 6.0, "F3": 8.0, "F4": 13.0}
+TILT_CORNER_CLEARANCE_MM = 1.0  # a tipped block's lowest edge is released this far above the table
 
 PICK_XY = (105.0, 150.0)        # the single hand-fed pick spot (block centre)
 PICK_SLOTS = []                 # optional: [(x, y), ...] one pre-loaded block per slot
 PICK_OPEN_DIR_DEG = 90.0        # jaws open along world y when picking
 
 JAW_AXIS = "x"                  # which tool axis the jaws open along ("x" or "y"); --check-jaw
-OUTER_OPEN_DIR_DEG = 0.0        # column blocks (neighbours along y): jaws open along x
-BAR_OPEN_DIR_DEG = 90.0         # crossbar blocks (neighbours along x): jaws open along y
+ROW_OPEN_DIR_DEG = 0.0          # row blocks (neighbours along y): jaws open along x
+BAR_OPEN_DIR_DEG = 90.0         # cap / middle blocks (neighbours along x): jaws open along y
 
 TCP_OFFSET_MM = 60.0            # flange -> jaw centre; LOWER this if the grip is too high
 APPROACH_MM = 47.0              # hover height above grasp / place height
-PLACE_CLEARANCE_MM = 3.0        # release the block this far above the table
-TRANSIT_MARGIN_MM = 8.0         # extra clearance when carrying a block over placed blocks
-MIN_RADIUS_MM = 75.0            # refuse waypoints closer than this to J1 (singularity zone)
-MAX_RADIUS_MM = 199.0           # refuse waypoints farther than this (vertical-gripper reach)
-TILT_MAX_RADIUS_MM = 230.0      # same limit for tilted (far row) waypoints
+PLACE_CLEARANCE_MM = 3.0        # a flat block is released this far above the table
+CARRY_LIFT_MM = 15.0            # extra height in the middle of the carry arc
+TRANSIT_MARGIN_MM = 8.0         # carried block must clear placed blocks by this much
+MIN_RADIUS_MM = 75.0            # refuse targets closer than this to J1
+MAX_RADIUS_MM = 199.0           # refuse vertical-gripper targets farther than this
+TILT_MAX_RADIUS_MM = 230.0      # same limit for tilted (far row) targets
 
-# Fine-tuning (paste values here after practice runs; the console can also nudge them live)
+# ============================================================================
+# CALIBRATION  (from measuring a real build; + = away from the base for x)
+# ============================================================================
+# After a build, measure the edge gaps and set these so blocks land where planned:
+#   far row lands too far out  -> make "far" negative by that many mm, etc.
+GROUP_SHIFT_X = {"far": 0.0, "near": 0.0, "bar": 0.0}
+CELL_OFFSETS = {"CA": (8.0, 0.0)}   # per-block (x, y) shifts; CA: 18 mm from N0, 2 mm from F0
 PLACE_OFFSET = [0.0, 0.0]       # global x, y shift of every placement
-PICK_OFFSET = [0.0, 0.0]        # global x, y shift of every pick
-CELL_OFFSETS = {"CA": (8.0, 0.0)}              # per-cell shifts, e.g. {"F3": (0.0, -2.0), "MB": (1.0, 0.0)}
+PICK_OFFSET = [0.0, 0.0]        # global x, y shift of the pick spot
 
-KNOWN_GRIPPER = (0, 1)          # (open_flag, close_flag) once known, e.g. (0, 1); None = ask
-SPEED_PCT = 35                  # send_angles speed (Lab 3 used 30)
-MOVE_TIME_S = 2.5               # minimum wait per move; the arm is polled until it stops
+# ============================================================================
+# ROBOT / MOTION
+# ============================================================================
+KNOWN_GRIPPER = (0, 1)          # (open_flag, close_flag); None = ask
+SPEED_PCT = 35                  # send_angles speed for single moves (neutral pose, adjustments)
+STREAM_SPEED_PCT = 50           # send_angles speed for the streamed small steps
+STEP_MM = 8.0                   # Cartesian step between streamed points
+STEP_DEG = 5.0                  # max yaw / tilt change between streamed points
+LINEAR_SPEED_MM_S = 60.0        # hand speed while streaming (sets the time between points)
+SMOOTH_STREAMING = True         # False: stop at every step (slower; use if streaming misbehaves)
+MAX_STEP_JOINT_DEG = 15.0       # refuse a path whose consecutive points jump more than this
+MOVE_TIME_S = 2.5               # minimum wait for a single move; then poll until it stops
 GRIPPER_WAIT_S = 1.0
-GRIPPER_OPEN_VALUE = None       # None = normal open command. Set to 100 (or what test_gripper.py
-                                # found widest) to open with set_gripper_value instead
+GRIPPER_OPEN_VALUE = None       # None = normal open; or a set_gripper_value() opening (0-100)
 MAX_CORRECTION_MM = 12.0        # ignore a hover error larger than this (bad reading)
-ADJUST_TOL_MM = 1.0             # hover adjustment stops once the arm reports it is this close
-ADJUST_ITERS = 3                # at most this many small adjustments at each hover point
+ADJUST_TOL_MM = 1.0             # hover adjustment stops once the jaws are this close
+ADJUST_ITERS = 3                # at most this many nudges per hover point
 LOG_FILE = "letter_log.csv"
 
 GRASP_Z = BLOCK / 2.0
 PLACE_Z = BLOCK / 2.0 + PLACE_CLEARANCE_MM
-TRANSIT_MIN_JAW_Z = 1.5 * BLOCK + TRANSIT_MARGIN_MM   # carried block bottom must clear placed ones
+TRANSIT_MIN_JAW_Z = 1.5 * BLOCK + TRANSIT_MARGIN_MM   # carried block bottom clears placed tops
+HOME_Q = np.zeros(6)
+
+LOG_HEADER = (["step", "target_jaw_x", "target_jaw_y", "target_jaw_z", "yaw_deg", "tilt_deg",
+               "corr_x", "corr_y", "corr_z"] + [f"cmd_j{i}" for i in range(1, 7)]
+              + [f"meas_j{i}" for i in range(1, 7)]
+              + ["meas_jaw_x", "meas_jaw_y", "meas_jaw_z", "jaw_err_mm"])
+
 
 # ============================================================================
 # LETTER GEOMETRY
 # ============================================================================
-def build_layout():
-    """Return (cells in placement order, neighbour pairs).
+def group_of(name):
+    return {"F": "far", "N": "near"}.get(name[0], "bar")
 
-    F = far row (+x side), N = near row (-x side). Index 0..4 runs along +y, so index 0 is the
-    letter's apex (-y end). CA is the cap between F0/N0, MB the middle bar between F2/N2.
-    """
+
+def build_layout():
+    """Return (cells in placement order, neighbour pairs). Positions are nominal (no calibration)."""
     rp, cp = BLOCK + ROW_GAP, BLOCK + COL_GAP
     cx, cy = LETTER_CENTER
     cells = {}
     for r in range(5):
         y = cy + (r - 2) * rp
         for s, x in (("F", cx + cp), ("N", cx - cp)):
-            cells[f"{s}{r}"] = dict(name=f"{s}{r}", x=x, y=y, group="outer", open_dir=OUTER_OPEN_DIR_DEG,
-                                  tilt=-FAR_TILT_DEG if s == "F" and f"{s}{r}" not in FAR_UNTILTED else 0.0)
-            if s == "F" and f"{s}{r}" in FAR_X:
-                cells[f"{s}{r}"]["x"] = FAR_X[f"{s}{r}"]
+            name = f"{s}{r}"
+            cells[name] = dict(name=name, x=x, y=y, open_dir=ROW_OPEN_DIR_DEG,
+                               tilt=FAR_TILTS.get(name, 0.0) if s == "F" else 0.0)
     for name, r in (("CA", 0), ("MB", 2)):
-        cells[name] = dict(name=name, x=cx, y=cy + (r - 2) * rp, group="bar", open_dir=BAR_OPEN_DIR_DEG, tilt=0.0)
+        cells[name] = dict(name=name, x=cx, y=cy + (r - 2) * rp, open_dir=BAR_OPEN_DIR_DEG, tilt=0.0)
     cells["MB"]["x"] = (cells["F2"]["x"] + cells["N2"]["x"]) / 2.0     # centred between blocks 3 and 8
     order = [f"F{r}" for r in range(5)] + [f"N{r}" for r in range(5)] + ["CA", "MB"]
     pairs = [(f"{s}{r}", f"{s}{r + 1}") for s in "FN" for r in range(4)]
@@ -137,31 +159,36 @@ def build_layout():
     return [cells[n] for n in order], pairs
 
 
+def target_xy(cell, place_off):
+    """Where the block should END UP (calibration included, before the tilt-settle allowance)."""
+    cdx, cdy = CELL_OFFSETS.get(cell["name"], (0.0, 0.0))
+    return (cell["x"] + place_off[0] + GROUP_SHIFT_X[group_of(cell["name"])] + cdx,
+            cell["y"] + place_off[1] + cdy)
+
+
 def edge_gap(a, b):
-    """Nearest edge to nearest edge distance between two axis-aligned square blocks."""
-    gx = max(0.0, abs(a["x"] - b["x"]) - BLOCK)
-    gy = max(0.0, abs(a["y"] - b["y"]) - BLOCK)
+    """Nearest edge to nearest edge distance between two axis-aligned square blocks at (x, y)."""
+    gx = max(0.0, abs(a[0] - b[0]) - BLOCK)
+    gy = max(0.0, abs(a[1] - b[1]) - BLOCK)
     return float(np.hypot(gx, gy))
 
 
 def check_layout(cells, pairs):
-    by = {c["name"]: c for c in cells}
-    gaps = {(a, b): edge_gap(by[a], by[b]) for a, b in pairs}
+    place = {c["name"]: target_xy(c, PLACE_OFFSET) for c in cells}
+    gaps = {(a, b): edge_gap(place[a], place[b]) for a, b in pairs}
     worst = max(gaps.items(), key=lambda kv: kv[1])
     print(f"Layout: {len(cells)} blocks. Largest neighbour edge gap {worst[1]:.1f} mm "
           f"({worst[0][0]}-{worst[0][1]}), limit 40 mm.")
     if worst[1] >= 40.0:
         raise ValueError("A neighbour gap is 40 mm or more: reduce COL_GAP / ROW_GAP")
-    place = {c["name"]: (c["x"] + PLACE_OFFSET[0] + CELL_OFFSETS.get(c["name"], (0.0, 0.0))[0],
-                         c["y"] + PLACE_OFFSET[1] + CELL_OFFSETS.get(c["name"], (0.0, 0.0))[1]) for c in cells}
     names = list(place)
     for i, a in enumerate(names):                     # two blocks may never occupy the same spot
         for b in names[i + 1:]:
             if abs(place[a][0] - place[b][0]) < BLOCK and abs(place[a][1] - place[b][1]) < BLOCK:
-                raise ValueError(f"{a} and {b} would overlap (blocks are {BLOCK} mm wide): "
-                                 f"{a} at {np.round(place[a], 1)}, {b} at {np.round(place[b], 1)}")
+                raise ValueError(f"{a} and {b} would overlap: {a} at {np.round(place[a], 1)}, "
+                                 f"{b} at {np.round(place[b], 1)}")
     for c in cells:
-        r = np.hypot(c["x"], c["y"])
+        r = float(np.hypot(*place[c["name"]]))
         limit = TILT_MAX_RADIUS_MM if c["tilt"] else MAX_RADIUS_MM
         if not MIN_RADIUS_MM <= r <= limit:
             raise ValueError(f"{c['name']}: radius {r:.0f} mm outside [{MIN_RADIUS_MM}, {limit}]")
@@ -170,16 +197,15 @@ def check_layout(cells, pairs):
 def draw_layout(cells):
     """Top-view preview: digits are placement order (A, B, C = 10, 11, 12), robot base at the bottom."""
     sx, sy = 6.0, 12.0
-    xs = [c["x"] for c in cells]
-    ys = [c["y"] for c in cells]
-    xmin, xmax = min(xs) - BLOCK / 2, max(xs) + BLOCK / 2
-    ymin, ymax = min(ys) - BLOCK / 2, max(ys) + BLOCK / 2
+    pts = [target_xy(c, PLACE_OFFSET) for c in cells]
+    xmin, xmax = min(p[0] for p in pts) - BLOCK / 2, max(p[0] for p in pts) + BLOCK / 2
+    ymin, ymax = min(p[1] for p in pts) - BLOCK / 2, max(p[1] for p in pts) + BLOCK / 2
     w, h = int((ymax - ymin) / sx) + 1, int((xmax - xmin) / sy) + 1
     canvas = [[" "] * w for _ in range(h)]
-    for n, c in enumerate(cells, start=1):
+    for n, (x, y) in enumerate(pts, start=1):
         ch = "123456789ABC"[n - 1] if n <= 12 else "+"
-        for xx in np.arange(c["x"] - BLOCK / 2 + 1, c["x"] + BLOCK / 2, sy / 2):
-            for yy in np.arange(c["y"] - BLOCK / 2 + 1, c["y"] + BLOCK / 2, sx / 2):
+        for xx in np.arange(x - BLOCK / 2 + 1, x + BLOCK / 2, sy / 2):
+            for yy in np.arange(y - BLOCK / 2 + 1, y + BLOCK / 2, sx / 2):
                 canvas[int((xmax - xx) / sy)][int((ymax - yy) / sx)] = ch
     print("\nTop view (up = away from robot, left = +y):")
     for row in canvas:
@@ -188,64 +214,68 @@ def draw_layout(cells):
 
 
 # ============================================================================
-# POSES AND PLANNING
+# POSES
 # ============================================================================
 def _rz(a):
     c, s = np.cos(a), np.sin(a)
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
 
 
-def tool_rotation_world(psi):
-    """Gripper pointing straight down with tool yaw psi (tool x lies along psi, tool y along psi+90)."""
-    return _rz(psi) @ _rz(np.pi) @ np.diag([1.0, -1.0, -1.0])
-
-
-def grasp_psi(open_dir_deg, azimuth):
-    """Tool yaw that puts the jaw-opening axis along world direction open_dir_deg.
-
-    The jaws are symmetric, so psi and psi+180 are equivalent; take the one nearest the
-    arm's azimuth to keep J6 small.
-    """
-    base = np.deg2rad(open_dir_deg - (0.0 if JAW_AXIS == "x" else 90.0))
-    return min((base, base + np.pi), key=lambda p: abs(float(wrap_angles(p - azimuth))))
-
-
-def jaw_to_flange_pose(jaw_xyz, open_dir_deg, tilt_deg=0.0):
-    """Pose the IK must reach so the jaw centre lands on jaw_xyz with the given jaw direction."""
-    jaw_xyz = np.asarray(jaw_xyz, dtype=float)
-    psi = grasp_psi(open_dir_deg, np.arctan2(jaw_xyz[1], jaw_xyz[0]))
-    R = tool_rotation_world(psi)
-    if tilt_deg:                                  # negative = jaws swung outward (Lab 3 convention)
-        az = np.arctan2(jaw_xyz[1], jaw_xyz[0])
-        k = np.array([np.sin(az), -np.cos(az), 0.0])         # horizontal axis across the radius
+def tool_rotation(psi, tilt_deg, azimuth):
+    """Gripper pointing down with tool yaw psi, tipped OUTWARD (away from J1) by tilt_deg."""
+    R = _rz(psi) @ _rz(np.pi) @ np.diag([1.0, -1.0, -1.0])
+    if tilt_deg:
+        k = np.array([np.sin(azimuth), -np.cos(azimuth), 0.0])         # horizontal, across the radius
         K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
-        a = np.deg2rad(-tilt_deg)
+        a = np.deg2rad(tilt_deg)
         R = (np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K) @ R
+    return R
+
+
+def flange_pose(jaw_xyz, psi, tilt_deg):
+    """Pose the IK must reach so the jaw centre is at jaw_xyz with yaw psi and the given tilt."""
+    jaw_xyz = np.asarray(jaw_xyz, dtype=float)
+    R = tool_rotation(psi, tilt_deg, np.arctan2(jaw_xyz[1], jaw_xyz[0]))
     T = np.eye(4)
     T[:3, :3] = R
-    T[:3, 3] = jaw_xyz - lab3.TCP_OFFSET_MM * R[:, 2]      # flange sits behind the jaws
+    T[:3, 3] = jaw_xyz - TCP_OFFSET_MM * R[:, 2]          # flange sits behind the jaws
     return transf_to_pose(T)
 
 
 def jaw_point(q_rad):
-    """Jaw centre (mm) for six joint angles, from the Lab 3 forward kinematics."""
+    """Jaw centre (mm) for six joint angles (radians)."""
     T = forward_kinematics(q_rad)
-    return T[:3, 3] + lab3.TCP_OFFSET_MM * T[:3, 2]
+    return T[:3, 3] + TCP_OFFSET_MM * T[:3, 2]
 
 
-def transit_min_z(q_a, q_b, n=25):
-    """Lowest jaw height along a straight joint-space move (send_angles interpolates joints)."""
-    return min(float(jaw_point(q_a + s * (q_b - q_a))[2]) for s in np.linspace(0, 1, n))
+def choose_psi(open_dir_deg, azimuth, ref_psi=None):
+    """Tool yaw that opens the jaws along world direction open_dir_deg.
+
+    Two yaws 180 deg apart do that. Prefer the one closest to ref_psi (the yaw the block was
+    picked with), so the wrist turns least and the block is released the same way it was
+    gripped; break ties with the one nearest the arm's azimuth (small J6).
+    """
+    base = np.deg2rad(open_dir_deg - (0.0 if JAW_AXIS == "x" else 90.0))
+
+    def cost(p):
+        primary = abs(float(wrap_angles(p - ref_psi))) if ref_psi is not None else 0.0
+        return round(primary, 3), abs(float(wrap_angles(p - azimuth)))
+
+    return float(wrap_angles(min((base, base + np.pi), key=cost)))
 
 
-def check_waypoint(wp):
-    x, y, z = wp["jaw"]
-    r = float(np.hypot(x, y))
-    if z < lab3.MIN_JAW_Z_MM:
-        raise ValueError(f"{wp['name']}: jaw z={z:.1f} mm below MIN_JAW_Z_MM")
-    limit = TILT_MAX_RADIUS_MM if wp["tilt"] else MAX_RADIUS_MM
-    if not MIN_RADIUS_MM <= r <= limit:
-        raise ValueError(f"{wp['name']}: radius {r:.0f} mm outside [{MIN_RADIUS_MM}, {limit}]")
+def tilt_settle_mm(tilt_deg):
+    """How far a block tipped by tilt_deg moves outward as it rocks flat about its low edge."""
+    t = np.deg2rad(abs(tilt_deg))
+    return BLOCK / 2.0 * (1.0 - np.cos(t) + np.sin(t))
+
+
+def release_z(tilt_deg):
+    """Jaw height at release: flat blocks PLACE_CLEARANCE_MM up, tipped blocks by their low edge."""
+    if not tilt_deg:
+        return PLACE_Z
+    t = np.deg2rad(abs(tilt_deg))
+    return BLOCK / 2.0 * (np.cos(t) + np.sin(t)) + TILT_CORNER_CLEARANCE_MM
 
 
 def pick_xy(index, offset):
@@ -253,99 +283,249 @@ def pick_xy(index, offset):
     return base[0] + offset[0], base[1] + offset[1]
 
 
-def tilt_settle_mm(tilt_deg):
-    """How far a block tipped by tilt_deg moves outward as it rocks flat after release."""
-    t = np.deg2rad(abs(tilt_deg))
-    return BLOCK / 2.0 * (1.0 - np.cos(t) + np.sin(t))
-
-
-def tilted_place_z(tilt_deg):
-    """Release height (jaw z) at which the lowest corner of a tipped block is 2 mm off the table."""
-    t = np.deg2rad(abs(tilt_deg))
-    return max(PLACE_Z, BLOCK / 2.0 * (np.cos(t) + np.sin(t)) + 2.0)
-
-
-def block_waypoints(index, cell, pick_off, place_off):
-    """The seven waypoints for one block, as dicts compatible with lab3.move_and_log."""
+def key_poses(index, cell, pick_off, place_off):
+    """The six key poses of one block: dicts with name, jaw (xyz), psi, tilt."""
     px, py = pick_xy(index, pick_off)
-    cdx, cdy = CELL_OFFSETS.get(cell["name"], (0.0, 0.0))
-    gx, gy = cell["x"] + place_off[0] + cdx, cell["y"] + place_off[1] + cdy
+    gx, gy = target_xy(cell, place_off)
     tilt = cell["tilt"]
-    pz = PLACE_Z
-    if tilt:                                    # allow for the block rocking flat after release
+    if tilt:                                    # aim inward: the block rocks outward when released
         k = 1.0 - tilt_settle_mm(tilt) / np.hypot(gx, gy)
         gx, gy = gx * k, gy * k
-        pz = tilted_place_z(tilt)
+    pz = release_z(tilt)
+    psi_pick = choose_psi(PICK_OPEN_DIR_DEG, np.arctan2(py, px))
+    psi_place = choose_psi(cell["open_dir"], np.arctan2(gy, gx), ref_psi=psi_pick)
     tag = f"b{index}_{cell['name']}"
-    po, co = PICK_OPEN_DIR_DEG, cell["open_dir"]
-    spec = [
-        ("pick_hover", (px, py, GRASP_Z + APPROACH_MM), po, False, None, 0.0),
-        ("pick", (px, py, GRASP_Z), po, False, "close", 0.0),
-        ("pick_rise", (px, py, GRASP_Z + APPROACH_MM), po, False, None, 0.0),
-        ("place_hover", (gx, gy, pz + APPROACH_MM), co, False, None, tilt),
-        ("place", (gx, gy, pz), co, False, "open", tilt),
-        ("place_retreat", (gx, gy, pz + APPROACH_MM), co, False, None, tilt),
-    ]
-    return [dict(name=f"{tag}_{n}", jaw=j, open_dir=o, tilt=t, refine=r, after=a)
-            for n, j, o, r, a, t in spec]
+    spec = [("pick_hover", (px, py, GRASP_Z + APPROACH_MM), psi_pick, 0.0),
+            ("pick", (px, py, GRASP_Z), psi_pick, 0.0),
+            ("pick_rise", (px, py, GRASP_Z + APPROACH_MM), psi_pick, 0.0),
+            ("place_hover", (gx, gy, pz + APPROACH_MM), psi_place, tilt),
+            ("place", (gx, gy, pz), psi_place, tilt),
+            ("place_retreat", (gx, gy, pz + APPROACH_MM), psi_place, tilt)]
+    return {n: dict(name=f"{tag}_{n}", step=n, jaw=np.array(j, dtype=float), psi=p, tilt=t)
+            for n, j, p, t in spec}
 
 
-def plan_block(waypoints, q_prev):
-    """Solve IK for each waypoint, warm-started from the previous one; add transit-height warnings."""
-    q = np.asarray(q_prev, dtype=float)
-    first_q = None
-    for wp in waypoints:
-        check_waypoint(wp)
-        wp["pose"] = jaw_to_flange_pose(wp["jaw"], wp["open_dir"], wp["tilt"])
-        result = solve_waypoint(wp["pose"], q)
-        wp["q"] = result.x
-        wp["ik_pos_mm"], wp["ik_rot_deg"] = residuals(result)
+# ============================================================================
+# PATHS  (lists of (jaw, psi, tilt) points; IK chain; checks)
+# ============================================================================
+def line_path(a, b):
+    """Straight line from key pose a to b (jaw positions), yaw / tilt changing evenly."""
+    dist = float(np.linalg.norm(b["jaw"] - a["jaw"]))
+    dpsi = float(wrap_angles(b["psi"] - a["psi"]))
+    n = max(1, math.ceil(dist / STEP_MM), math.ceil(abs(np.degrees(dpsi)) / STEP_DEG),
+            math.ceil(abs(b["tilt"] - a["tilt"]) / STEP_DEG))
+    return [(a["jaw"] + s * (b["jaw"] - a["jaw"]), a["psi"] + s * dpsi, a["tilt"] + s * (b["tilt"] - a["tilt"]))
+            for s in np.linspace(0, 1, n + 1)[1:]]
+
+
+def carry_path(a, b):
+    """Arc around J1 from a to b: radius, azimuth and height change evenly, plus a lift in the middle."""
+    r0, r1 = np.hypot(*a["jaw"][:2]), np.hypot(*b["jaw"][:2])
+    t0 = np.arctan2(a["jaw"][1], a["jaw"][0])
+    dt = float(wrap_angles(np.arctan2(b["jaw"][1], b["jaw"][0]) - t0))
+    z0, z1 = a["jaw"][2], b["jaw"][2]
+    dpsi = float(wrap_angles(b["psi"] - a["psi"]))
+    length = abs(r1 - r0) + 0.5 * (r0 + r1) * abs(dt) + abs(z1 - z0) + 2 * CARRY_LIFT_MM
+    n = max(1, math.ceil(length / STEP_MM), math.ceil(abs(np.degrees(dpsi)) / STEP_DEG),
+            math.ceil(abs(b["tilt"] - a["tilt"]) / STEP_DEG))
+    pts = []
+    for s in np.linspace(0, 1, n + 1)[1:]:
+        r, t = r0 + s * (r1 - r0), t0 + s * dt
+        z = z0 + s * (z1 - z0) + CARRY_LIFT_MM * np.sin(np.pi * s)
+        pts.append((np.array([r * np.cos(t), r * np.sin(t), z]), a["psi"] + s * dpsi,
+                    a["tilt"] + s * (b["tilt"] - a["tilt"])))
+    return pts
+
+
+def solve_path(points, q_seed, corr_start, corr_end=None):
+    """IK for every point (warm-started), with a jaw correction blended from corr_start to corr_end."""
+    corr_end = corr_start if corr_end is None else corr_end
+    q, qs, n = np.asarray(q_seed, dtype=float), [], len(points)
+    for i, (jaw, psi, tilt) in enumerate(points, start=1):
+        corr = corr_start + (i / n) * (corr_end - corr_start)
+        result = solve_waypoint(flange_pose(jaw + corr, psi, tilt), q)
+        step = float(np.degrees(np.max(np.abs(result.x - q))))
+        if step > MAX_STEP_JOINT_DEG:
+            raise RuntimeError(f"joint jump of {step:.0f} deg at jaw {np.round(jaw, 1)}")
         q = result.x
-        first_q = result.x if first_q is None else first_q
-    by = {wp["name"].split("_", 2)[2]: wp for wp in waypoints}
-    wp_warn = []
-    for a, b in (("pick_rise", "place_hover"),):           # the carrying move
-        z = transit_min_z(by[a]["q"], by[b]["q"])
-        if z < TRANSIT_MIN_JAW_Z:
-            wp_warn.append(f"carry move dips to jaw z={z:.0f} mm (< {TRANSIT_MIN_JAW_Z:.0f}); raise APPROACH_MM")
-    z = transit_min_z(np.asarray(q_prev, dtype=float), first_q)
-    if z < TRANSIT_MIN_JAW_Z and np.linalg.norm(q_prev) > 1e-9:
-        wp_warn.append(f"approach move dips to jaw z={z:.0f} mm (< {TRANSIT_MIN_JAW_Z:.0f})")
-    waypoints[0]["warnings"] = wp_warn
-    return waypoints, q
+        qs.append(q)
+    return qs
 
 
-def plan_all(cells, pick_off, place_off):
-    """Plan every block in order from the neutral pose (dry run / preview)."""
-    q = np.zeros(6)
-    plans = []
-    for i, cell in enumerate(cells, start=1):
-        wps, q = plan_block(block_waypoints(i, cell, pick_off, place_off), q)
-        plans.append(wps)
-    return plans
+def solve_key(key, q_seed, corr=np.zeros(3)):
+    result = solve_waypoint(flange_pose(key["jaw"] + corr, key["psi"], key["tilt"]), q_seed)
+    return result.x, residuals(result)
 
 
-def print_summary(cells, plans):
-    print(f"{'#':>2} {'cell':<5}{'place x,y (mm)':<18}{'max IK err mm/deg':<20}{'J6 at place':>12}  notes")
-    for i, (cell, wps) in enumerate(zip(cells, plans), start=1):
-        pos = max(w["ik_pos_mm"] for w in wps)
-        rot = max(w["ik_rot_deg"] for w in wps)
-        j6 = np.degrees(wps[4]["q"][5])
-        notes = "; ".join(wps[0].get("warnings", [])) or "ok"
-        print(f"{i:>2} {cell['name']:<5}{cell['x']:7.1f},{cell['y']:7.1f}   {pos:6.3f}/{rot:6.3f}      "
-              f"{j6:9.1f}    {notes}")
+def free_move_min_z(q_a, q_b, n=25):
+    """Lowest jaw height on a single joint move (approximation: joint-linear)."""
+    return min(float(jaw_point(q_a + s * (q_b - q_a))[2]) for s in np.linspace(0, 1, n))
+
+
+def plan_block(index, cell, pick_off, place_off, full=True):
+    """Nominal plan (no corrections) of one block. full=True also solves every streamed point."""
+    keys = key_poses(index, cell, pick_off, place_off)
+    info = dict(cell=cell, keys=keys, warnings=[], max_ik_mm=0.0)
+    q = HOME_Q
+    for n in ("pick_hover", "pick", "pick_rise", "place_hover", "place", "place_retreat"):
+        keys[n]["q"], (pos, _) = solve_key(keys[n], q)
+        info["max_ik_mm"] = max(info["max_ik_mm"], pos)
+        q = keys[n]["q"]
+    for a, b in ((HOME_Q, keys["pick_hover"]["q"]), (keys["place_retreat"]["q"], HOME_Q)):
+        z = free_move_min_z(a, b)
+        if z < TRANSIT_MIN_JAW_Z - 1.0:
+            info["warnings"].append(f"move to/from neutral dips to jaw z={z:.0f} mm")
+    if full:
+        segs = [("descend to pick", line_path(keys["pick_hover"], keys["pick"]), keys["pick_hover"]["q"]),
+                ("rise", line_path(keys["pick"], keys["pick_rise"]), keys["pick"]["q"]),
+                ("carry", carry_path(keys["pick_rise"], keys["place_hover"]), keys["pick_rise"]["q"]),
+                ("descend to place", line_path(keys["place_hover"], keys["place"]), keys["place_hover"]["q"]),
+                ("retreat", line_path(keys["place"], keys["place_retreat"]), keys["place"]["q"])]
+        info["points"], info["j6_turn"] = 0, 0.0
+        for label, pts, seed in segs:
+            try:
+                qs = solve_path(pts, seed, np.zeros(3))
+            except RuntimeError as exc:
+                info["warnings"].append(f"{label}: {exc}")
+                continue
+            info["points"] += len(qs)
+            if label == "carry":
+                info["j6_turn"] = float(np.degrees(abs(qs[-1][5] - seed[5])))
+                low = min(p[0][2] for p in pts)
+                if low < TRANSIT_MIN_JAW_Z:
+                    info["warnings"].append(f"carry dips to jaw z={low:.0f} mm")
+    return info
+
+
+def print_summary(plans):
+    print(f"{'#':>2} {'cell':<5}{'target x,y (mm)':<17}{'tilt':>5}{'yaw':>6}{'J6 turn':>9}"
+          f"{'pts':>5}{'IK mm':>7}  notes")
+    for i, p in enumerate(plans, start=1):
+        x, y = target_xy(p["cell"], PLACE_OFFSET)
+        k = p["keys"]["place"]
+        print(f"{i:>2} {p['cell']['name']:<5}{x:7.1f},{y:7.1f}   {k['tilt']:5.1f}{np.degrees(k['psi']):6.0f}"
+              f"{p.get('j6_turn', 0.0):8.0f}d{p.get('points', 0):5d}{p['max_ik_mm']:7.3f}  "
+              f"{'; '.join(p['warnings']) or 'ok'}")
 
 
 # ============================================================================
-# ROBOT RUN
+# ROBOT EXECUTION
 # ============================================================================
+def measured_jaw(mc):
+    """(jaw xyz from the measured joint angles, angles in degrees) or (None, None) without feedback."""
+    angles, _ = lab3.read_state(mc)
+    if angles is None:
+        return None, None
+    return jaw_point(np.radians(angles)), angles
+
+
+def log_row(writer, mc, key, corr, q_cmd):
+    jaw_meas, angles = measured_jaw(mc)
+    if jaw_meas is None:
+        jaw_meas, angles, err = np.full(3, np.nan), np.full(6, np.nan), float("nan")
+    else:
+        err = float(np.linalg.norm(jaw_meas - key["jaw"]))
+    writer.writerow([key["name"], *np.round(key["jaw"], 2), round(float(np.degrees(key["psi"])), 1),
+                     key["tilt"], *np.round(corr, 2), *np.round(np.degrees(q_cmd), 2), *np.round(angles, 2),
+                     *np.round(jaw_meas, 2), round(err, 2)])
+    print(f"   {key['step']}: jaws {np.round(jaw_meas, 1)} (target {np.round(key['jaw'], 1)}, off {err:.1f} mm)")
+
+
+def single_move(mc, q, speed=None, min_wait=None):
+    mc.send_angles(np.degrees(q).tolist(), speed or lab3.SPEED)
+    lab3.wait_for_motion(mc, min_wait)
+
+
+def stream(mc, qs):
+    """Send a list of joint configurations as one smooth move and wait until the arm stops."""
+    dt = STEP_MM / LINEAR_SPEED_MM_S
+    if lab3.BLIND_MODE or not SMOOTH_STREAMING:
+        for q in qs:                          # stop-and-go: exact, slower
+            single_move(mc, q, STREAM_SPEED_PCT, 0.2 if not lab3.BLIND_MODE else max(dt, 0.4))
+        return
+    for q in qs[:-1]:
+        mc.send_angles(np.degrees(q).tolist(), STREAM_SPEED_PCT)
+        time.sleep(dt)
+    single_move(mc, qs[-1], STREAM_SPEED_PCT, dt + 0.2)
+
+
+def move_path(mc, pts, q_from, corr_start, corr_end=None, target=None):
+    """Stream a path; if it cannot be solved cleanly, fall back to one move to its end."""
+    try:
+        qs = solve_path(pts, q_from, corr_start, corr_end)
+    except RuntimeError as exc:
+        print(f"   WARNING: {exc}; moving there in one step instead")
+        end = corr_start if corr_end is None else corr_end
+        qs = [solve_key(target, q_from, end)[0]]
+    stream(mc, qs)
+    return qs[-1]
+
+
+def adjust_at_hover(mc, key, q_cmd):
+    """Nudge the arm until the measured jaw centre is on target. Returns (correction, joints)."""
+    corr = np.zeros(3)
+    for attempt in range(ADJUST_ITERS + 1):
+        jaw_meas, _ = measured_jaw(mc)
+        if jaw_meas is None:
+            print("   no feedback: not adjusting")
+            break
+        err = key["jaw"] - jaw_meas
+        size = float(np.linalg.norm(err))
+        print(f"   {key['step']}: jaws off by {size:.1f} mm {np.round(-err, 1)}")
+        if size <= ADJUST_TOL_MM or attempt == ADJUST_ITERS:
+            break
+        if size > MAX_CORRECTION_MM:
+            print("   error too large to trust: not adjusting")
+            break
+        try:
+            q_new, _ = solve_key(key, q_cmd, corr + err)
+        except RuntimeError:
+            print("   adjusted point out of reach: not adjusting further")
+            break
+        corr, q_cmd = corr + err, q_new
+        single_move(mc, q_cmd, min_wait=0.5)
+    return corr, q_cmd
+
+
+def gripper(mc, flag):
+    mc.set_gripper_state(flag, lab3.GRIPPER_SPEED, 1)
+    time.sleep(lab3.GRIPPER_WAIT)
+
+
+def run_block(mc, plan, writer, open_flag, close_flag):
+    """Pick and place one block from the neutral pose, then return to the neutral pose."""
+    k = plan["keys"]
+    # neutral -> above the pick spot (single joint move: nothing nearby)
+    q = k["pick_hover"]["q"]
+    single_move(mc, q)
+    c_pick, q = adjust_at_hover(mc, k["pick_hover"], q)
+    log_row(writer, mc, k["pick_hover"], c_pick, q)
+    # straight down, grip, straight up (same correction, so no sideways shift)
+    q = move_path(mc, line_path(k["pick_hover"], k["pick"]), q, c_pick, target=k["pick"])
+    log_row(writer, mc, k["pick"], c_pick, q)
+    gripper(mc, close_flag)
+    q = move_path(mc, line_path(k["pick"], k["pick_rise"]), q, c_pick, target=k["pick_rise"])
+    # arc around the base to above the target (correction fades out: the target is re-measured)
+    q = move_path(mc, carry_path(k["pick_rise"], k["place_hover"]), q, c_pick, np.zeros(3),
+                  target=k["place_hover"])
+    c_place, q = adjust_at_hover(mc, k["place_hover"], q)
+    log_row(writer, mc, k["place_hover"], c_place, q)
+    # straight down, release, straight up
+    q = move_path(mc, line_path(k["place_hover"], k["place"]), q, c_place, target=k["place"])
+    log_row(writer, mc, k["place"], c_place, q)
+    gripper(mc, open_flag)
+    move_path(mc, line_path(k["place"], k["place_retreat"]), q, c_place, target=k["place_retreat"])
+    if not lab3.go_home(mc, True):
+        input("Neutral pose not reached. Enter to continue anyway, Ctrl+C to stop. ")
+
+
 def console(index, total, cell, pick_off, place_off, load_reminder):
     """Per-block prompt. Returns 'go', 'skip' or 'quit'. Offsets are changed in place."""
     names = {"dx": (place_off, 0), "dy": (place_off, 1), "px": (pick_off, 0), "py": (pick_off, 1)}
     while True:
         msg = f"\nBlock {index}/{total} ({cell['name']}). "
         msg += "Load a block on the pick spot, then " if load_reminder else ""
-        s = input(msg + "Enter=go | dx/dy/px/py <mm> | skip | home | q: ").strip().lower()
+        s = input(msg + "Enter=go | dx/dy/px/py <mm> | skip | q: ").strip().lower()
         if s == "":
             return "go"
         if s in ("q", "quit"):
@@ -354,8 +534,8 @@ def console(index, total, cell, pick_off, place_off, load_reminder):
             return "skip"
         parts = s.split()
         try:
-            for k, v in zip(parts[::2], parts[1::2]):
-                target, j = names[k]
+            for key, v in zip(parts[::2], parts[1::2]):
+                target, j = names[key]
                 target[j] += float(v)
         except (KeyError, ValueError):
             print("   use e.g. 'dx 2 dy -1.5' (mm); keys: dx dy (place) px py (pick)")
@@ -366,66 +546,13 @@ def console(index, total, cell, pick_off, place_off, load_reminder):
 def check_jaw_axis(mc, open_flag):
     """Hover over the letter with jaws meant to open along world x and ask the operator."""
     global JAW_AXIS
-    jaw = (LETTER_CENTER[0], LETTER_CENTER[1], 90.0)
-    q = solve_waypoint(jaw_to_flange_pose(jaw, 0.0), np.zeros(6)).x
-    mc.send_angles(np.degrees(q).tolist(), lab3.SPEED)
-    lab3.wait_for_motion(mc)
-    mc.set_gripper_state(open_flag, lab3.GRIPPER_SPEED, 1)
-    time.sleep(lab3.GRIPPER_WAIT)
+    key = dict(jaw=np.array([LETTER_CENTER[0], LETTER_CENTER[1], 90.0]), psi=choose_psi(0.0, 0.0), tilt=0.0)
+    single_move(mc, solve_key(key, HOME_Q)[0])
+    gripper(mc, open_flag)
     ok = input("Do the open jaws line up with world X (toward / away from the base)? (y/n): ").strip().lower() == "y"
     if not ok:
         JAW_AXIS = "y" if JAW_AXIS == "x" else "x"
     print(f"JAW_AXIS = {JAW_AXIS!r}. Set this in the config to skip --check-jaw next time.")
-
-
-def adjust_at_hover(mc, wp):
-    """Nudge the arm at a hover point until it reports it is on target; return the total correction."""
-    correction = np.zeros(3)
-    for attempt in range(ADJUST_ITERS + 1):
-        _, coords = lab3.read_state(mc)
-        if coords is None:
-            print("   no position reading: not adjusting")
-            break
-        error = wp["pose"][:3] - coords[:3]
-        size = float(np.linalg.norm(error))
-        print(f"   {wp['name']}: off by {size:.1f} mm (x, y, z to add: {np.round(error, 1)})")
-        if size <= ADJUST_TOL_MM or attempt == ADJUST_ITERS:
-            break
-        if size > MAX_CORRECTION_MM:
-            print("   error too large to trust: not adjusting further")
-            break
-        target = wp["pose"].copy()
-        target[:3] += correction + error
-        try:
-            q = solve_waypoint(target, wp["q"]).x
-        except RuntimeError:
-            print("   adjusted point is out of reach: not adjusting further")
-            break
-        correction = correction + error
-        mc.send_angles(np.degrees(q).tolist(), lab3.SPEED)
-        lab3.wait_for_motion(mc, 1.0)
-    return correction
-
-
-def run_block(mc, waypoints, writer, open_flag, close_flag):
-    """Pick and place one block, adjusting only while hovering (just before pick / placement).
-
-    The correction found at each hover point is built into the following descent and rise, so
-    there is no re-positioning at the bottom.
-    """
-    correction = np.zeros(3)
-    for wp in waypoints:
-        hover = wp["name"].endswith("_hover")
-        if not hover and np.any(correction):
-            target = wp["pose"].copy()
-            target[:3] += correction
-            try:
-                wp["q"] = solve_waypoint(target, wp["q"]).x
-            except RuntimeError:
-                print(f"   {wp['name']}: corrected point out of reach, using the planned one")
-        lab3.move_and_log(mc, wp, True, writer, open_flag, close_flag)
-        if hover:
-            correction = adjust_at_hover(mc, wp)
 
 
 class WideOpenGripper:
@@ -455,23 +582,21 @@ def run_on_robot(cells, args):
     except RuntimeError as exc:
         print(f"\n{exc}\n")
         if input("Continue WITHOUT reading the robot (no feedback correction)? (y/n): ").strip().lower() != "y":
-            raise SystemExit("Stopped. Fix the connection first (see diagnose_robot.py).")
+            raise SystemExit("Stopped. Fix the connection first.")
         lab3.BLIND_MODE = True
     if not lab3.go_home(mc, args.auto):
         input("Neutral pose not reached. Enter to continue anyway, Ctrl+C to stop. ")
     open_flag, close_flag = KNOWN_GRIPPER or lab3.calibrate_gripper(mc)
     mc = WideOpenGripper(mc, open_flag)
-    mc.set_gripper_state(open_flag, lab3.GRIPPER_SPEED, 1)
-    time.sleep(lab3.GRIPPER_WAIT)
+    gripper(mc, open_flag)
     if args.check_jaw:
         check_jaw_axis(mc, open_flag)
 
     pick_off, place_off = list(PICK_OFFSET), list(PLACE_OFFSET)
-    q_prev = np.zeros(6)                   # every block starts from the neutral pose
     placed = 0
     with open(LOG_FILE, "w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(lab3.LOG_HEADER)
+        writer.writerow(LOG_HEADER)
         try:
             for i, cell in enumerate(cells, start=1):
                 if i < args.start:
@@ -489,12 +614,13 @@ def run_on_robot(cells, args):
                         break
                     if action == "skip":
                         continue
-                wps, _ = plan_block(block_waypoints(i, cell, pick_off, place_off), q_prev)
-                for w in wps[0].get("warnings", []):
+                plan = plan_block(i, cell, pick_off, place_off, full=False)
+                for w in plan["warnings"]:
                     print(f"   WARNING: {w}")
-                run_block(mc, wps, writer, open_flag, close_flag)
-                if not lab3.go_home(mc, True):         # back to neutral after every block
-                    input("Neutral pose not reached. Enter to continue anyway, Ctrl+C to stop. ")
+                print(f"Block {i} ({cell['name']}): target {np.round(target_xy(cell, place_off), 1)} mm, "
+                      f"tilt {cell['tilt']:.0f} deg")
+                run_block(mc, plan, writer, open_flag, close_flag)
+                f.flush()
                 placed += 1
         finally:
             print("\nReturning to the neutral pose...")
@@ -504,7 +630,7 @@ def run_on_robot(cells, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dry-run", action="store_true", help="plan and check only; do not connect")
+    parser.add_argument("--dry-run", action="store_true", help="plan and check every path; do not connect")
     parser.add_argument("--auto", action="store_true", help="no console between blocks")
     parser.add_argument("--feed-delay", type=float, default=6.0, help="seconds to load each block in --auto mode")
     parser.add_argument("--start", type=int, default=1, help="resume from this block number")
@@ -517,8 +643,8 @@ def main():
     cells, pairs = build_layout()
     check_layout(cells, pairs)
     draw_layout(cells)
-    plans = plan_all(cells, PICK_OFFSET, PLACE_OFFSET)     # all IK solved before the arm moves
-    print_summary(cells, plans)
+    plans = [plan_block(i, c, PICK_OFFSET, PLACE_OFFSET, full=args.dry_run) for i, c in enumerate(cells, start=1)]
+    print_summary(plans)
     if args.dry_run:
         return
     input("\nCheck the plan above and the calibration section. Press Enter to start the robot... ")

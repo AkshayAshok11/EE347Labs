@@ -1,0 +1,86 @@
+# Lab 4 Challenge 1 handoff (12-block "A"), 2026-12-12
+
+Read this first if you are picking the work up on another machine or in a new Claude session.
+
+## Where things stand
+
+- **Script:** `Lab4/Lab4_ch1` (submit it as `challenge_letter_group_09.py`). It needs
+  `Lab4/mecharm_INVK_advanced_group_09.py` in the same folder. That copy has the fitted arm
+  model, including the 10 mm elbow offset.
+- **On the Pi:** both files are already in `~/Downloads/lab4`, as `challenge_letter_group_09_v8.py`
+  and `mecharm_INVK_advanced_group_09.py` (byte-identical to this commit). The Pi folder as it was
+  before this change is backed up there as `~/Downloads/lab4_backup_20261212_080051`, and copied
+  here in `pi_snapshot_2026-12-12/`.
+- **Checked:** the dry run passes on the Mac and on the Pi (about 13 s there), and
+  `python3 sim_robot_test.py` (fake robot, injected servo error) places all 12 blocks, each within
+  about 1 mm of plan.
+- **Not done yet:** a run on the real arm with this version. Next step: run block 1 only, then the
+  full build.
+
+## Layout (mm, from the point under J1, +x forward, +y left)
+
+| Blocks | Row | x | y | Gripper |
+|---|---|---|---|---|
+| 1-5 (F0-F4) | far | 208.2 | -88.2, -44.1, 0, 44.1, 88.2 | tilted outward 13 / 8 / 6 / 8 / 13 deg |
+| 6-10 (N0-N4) | near | 112.0 | same | vertical |
+| 11 (CA) | cap | 168.1 (160.1 + 8 shift) | -88.2 | vertical |
+| 12 (MB) | middle | 160.1 | 0 | vertical |
+
+- Gaps: 6 mm along the rows. Block 11 sits 18 mm from block 6 and 2 mm from block 1 (the user
+  asked for this). Block 12 has 10 mm on each side.
+- The pick spot is at (105, 150). Tell the TA the bottom of the letter is on the robot's left.
+
+## Decisions already made (do not re-litigate)
+
+- **12 blocks with a tilted far row.** The user tried no tilt; it is physically impossible here.
+  The far row has to be at 208 mm or more to leave room for block 11, and a vertical gripper
+  reaches only about 199 mm at hover height. A hand survey (`reach_survey.csv`) matched the model
+  within 0.7 mm. The tilt is now the minimum per block.
+- **Neutral pose after every block** (user request).
+- **Blocks 1-5, then 6-10, then 11, then 12.**
+- `TCP_OFFSET_MM = 60` (70 gripped only the top of the cube). Gripper flags are (0, 1).
+  `JAW_AXIS = "x"` was verified on the arm.
+
+## What the 2026-12-12 audit changed, and why
+
+1. **Motion was not clean.** One long `send_angles` per move curves the path, because the
+   firmware does not synchronise the joints. Every move near the blocks is now streamed in 8 mm
+   Cartesian steps, each solved by the IK: straight vertical moves at the pick and place spots, and
+   an arc around the base for the carry, with a 15 mm lift and the wrist turning gradually.
+   Tuning: `STEP_MM`, `LINEAR_SPEED_MM_S`, `STREAM_SPEED_PCT`. If streaming misbehaves on the arm,
+   set `SMOOTH_STREAMING = False` (it then stops at every step).
+2. **Block 11 used to be released turned 180 deg** from how it was picked; it was the only one. Any
+   loading offset therefore flipped direction for it. The place yaw is now the one closest to the
+   pick yaw (`choose_psi`). Block 11's +8 mm shift was tuned under the old behaviour, so re-check it.
+3. **The feedback corrected the wrist mount, not the fingers.** The last real log
+   (`pi_snapshot_2026-12-12/letter_log.csv`) shows the fingers 5-7 mm off at every placement, mostly
+   toward the base. The wrist also drooped 1-3 deg and reached only 11-12 of the 15 deg tilt. The
+   hover adjustment now uses the finger position computed from the measured joint angles.
+4. **Tilt reduced** from 15 deg on all far blocks to the minimum per block (`FAR_TILTS`). A tipped
+   block is released with its low edge 1 mm above the table (it was 2 mm).
+
+## Open issue: spacing
+
+The user reported that the far row lands too far from the middle blocks, and the middle blocks
+too close to the near row. This could not be calibrated yet without measurements. Once a build
+is done:
+
+- Measure the edge gaps: far row to block 12, block 12 to near row, and the same for block 11.
+- Set `GROUP_SHIFT_X = {"far": ..., "near": ..., "bar": ...}` so blocks land where planned.
+  Negative values move toward the base.
+- Suggested: put a straightedge along the far side of the pick square (x = 124 mm) so cubes are
+  loaded in the same place every time. The pick error perpendicular to the jaws carries straight
+  into blocks 11 and 12.
+
+The new `letter_log.csv` records the commanded and measured finger position at every key point.
+Compare `meas_jaw_*` with `target_jaw_*`.
+
+## Running on the robot
+
+- The Pi is reached as `er@<ip>`. The IP changes; run `hostname -I` on the Pi to get it. Ask the
+  user for the password (it is not in this repo).
+- `cd ~/Downloads/lab4 && python3 challenge_letter_group_09_v8.py --dry-run`
+- One block: `--start 1 --stop 1 --auto --feed-delay 10`. Full build: `--auto --feed-delay 6`.
+  The script still waits for one Enter before it starts (pipe one in over SSH).
+- The user wants Claude to SSH in and run things directly, but to check in right before the arm
+  moves. Someone has to be at the arm to load cubes.
