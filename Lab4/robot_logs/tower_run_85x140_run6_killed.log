@@ -1,0 +1,95 @@
+Layout (x, y mm): A [  85. -140.], B [ 85. 140.], S1 [159.9 -71.2], S2 [175.   0.], S3 [159.9  71.2]
+Loaded the saved plan from tower_plan.json (signature 3e3466052151): no planning needed
+
+step  robot action                             tilt pre/grip  tilt pre/release   pts  checks
+   1  take L5 from tower A -> slot S1              30/16             0/0           0  ok
+   3  take L3 from tower A -> slot S2               2/0              0/0           0  ok
+   5  take L1 from tower A -> slot S3               0/0              0/0           0  ok
+   6  place L1 on tower B (from slot S3)            0/0              0/0           0  ok
+   8  place L3 on tower B (from slot S2)            0/0              4/0           0  ok
+  10  place L5 on tower B (from slot S1)            0/0             30/18          0  ok
+
+Sequence: 1:R take L5 | 2:H take L4 | 3:R take L3 | 4:H take L2 | 5:R take L1 | 6:R place L1 | 7:H place L2 | 8:R place L3 | 9:H place L4 | 10:R place L5
+   at neutral pose (worst joint 2.4 deg from zero)
+
+=== Step 1: ROBOT: take L5 from tower A -> slot S1 ===
+   pre: jaws off by 5.2 mm [-0.   1.2 -5.1]
+   pre: jaws off by 1.4 mm [ 0.8  0.4 -1.1]
+   pre: jaws off by 0.9 mm [ 0.8  0.4 -0.3]
+   pre: jaws [  85.8 -139.6  203.2] (target [  85.  -140.   203.5], off 0.9 mm)
+   grip: jaws -4.4 mm from the grip height, moving +3.0 mm vertically
+   grip: jaws [  86.6 -141.2  170.7] (target [  85.  -140.   171.5], off 2.1 mm)
+   pre: jaws off by 9.6 mm [-7.5  0.1 -6. ]
+   pre: jaws off by 3.3 mm [ 2.4 -2.  -1. ]
+   pre: jaws off by 2.5 mm [-1.3 -0.4 -2.1]
+   pre: jaws off by 1.3 mm [ 0.4 -1.2 -0.2]
+   pre: jaws [160.3 -72.4  62.8] (target [159.9 -71.2  63. ], off 1.3 mm)
+   above: jaws off by 2.3 mm [-1.  -0.4  2. ]
+   above: jaws off by 2.0 mm [-1.1  1.6 -0.2]
+   above: jaws off by 1.3 mm [ 0.5  0.9 -0.8]
+   above: jaws off by 1.3 mm [ 0.5  0.9 -0.8]
+   worse than 1.3 mm: going back to the best position
+   release: jaws +2.7 mm from the release height, moving -1.9 mm vertically
+   release: jaws [162.3 -70.4  22.8] (target [159.9 -71.2  23. ], off 2.6 mm)
+   at neutral pose (worst joint 2.1 deg from zero)
+
+=== Step 2: TEAM MEMBER's turn: REMOVE the top block (L4) from tower A and keep it off the table ===
+    8 s
+    7 s
+    6 s
+    5 s
+    4 s
+    3 s
+    2 s
+    1 s
+
+=== Step 3: ROBOT: take L3 from tower A -> slot S2 ===
+   pre: jaws off by 4.4 mm [ 0.9  0.1 -4.3]
+   pre: jaws off by 1.5 mm [ 0.7  0.1 -1.3]
+   pre: jaws off by 0.9 mm [ 0.9  0.2 -0.2]
+   pre: jaws [  85.9 -139.8  135. ] (target [  85.  -140.   135.2], off 0.9 mm)
+   grip: jaws [  82.9 -138.8   96.6] (target [  85.  -140.    95.2], off 2.8 mm)
+   pre: jaws off by 4.6 mm [-2.9 -1.4 -3.3]
+   pre: jaws off by 3.2 mm [-0.1 -1.4 -2.8]
+   pre: jaws off by 1.9 mm [-0.7  1.  -1.5]
+   pre: jaws off by 1.0 mm [0.3 1.  0.2]
+   pre: jaws [175.3   1.   63.2] (target [175.   0.  63.], off 1.0 mm)
+   above: jaws off by 3.2 mm [-2.1 -1.9  1.5]
+   above: jaws off by 2.4 mm [-1.6 -1.7 -0.5]
+   above: jaws off by 1.4 mm [ 1.2  0.1 -0.7]
+   above: jaws off by 1.4 mm [ 1.2  0.1 -0.7]
+   worse than 1.4 mm: going back to the best position
+   release: jaws +7.3 mm from the release height, moving -4.0 mm vertically
+   release: jaws [175.3  -0.6  27.9] (target [175.   0.  23.], off 4.9 mm)
+   at neutral pose (worst joint 2.1 deg from zero)
+
+=== Step 4: TEAM MEMBER's turn: REMOVE the top block (L2) from tower A and keep it off the table ===
+    8 s
+    7 s
+    6 s
+    5 s
+    4 s
+    3 s
+    2 s
+    1 s
+
+=== Step 5: ROBOT: take L1 from tower A -> slot S3 ===
+   pre: jaws off by 5.4 mm [-0.6  2.2 -4.9]
+   pre: jaws off by 1.0 mm [ 0.5  0.4 -0.8]
+   pre: jaws off by 1.3 mm [ 0.1  1.1 -0.8]
+   worse than 1.0 mm: going back to the best position
+   pre: jaws [  84.9 -138.9   58. ] (target [  85. -140.   59.], off 1.5 mm)
+   grip: jaws -2.8 mm from the grip height, moving +1.9 mm vertically
+   grip: jaws -2.8 mm from the grip height, moving +1.9 mm vertically
+   grip: jaws [  84.6 -138.9   17.3] (target [  85. -140.   19.], off 2.1 mm)
+   pre: jaws off by 7.9 mm [-4.  -4.4 -5.1]
+   pre: jaws off by 2.4 mm [ 1.7  0.6 -1.6]
+   pre: jaws off by 2.3 mm [ 1.9  0.7 -1.1]
+   pre: jaws off by 1.9 mm [-1.2 -1.1 -1. ]
+   pre: jaws [158.7  70.1  62.1] (target [159.9  71.2  63. ], off 1.9 mm)
+   above: jaws off by 4.1 mm [-3.6 -1.9  0.9]
+   above: jaws off by 0.5 mm [ 0.4 -0.1 -0.3]
+   release: jaws [158.9  70.5  23.3] (target [159.9  71.2  23. ], off 1.3 mm)
+   at neutral pose (worst joint 2.0 deg from zero)
+
+=== Step 6: ROBOT: place L1 on tower B (from slot S3) ===

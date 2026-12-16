@@ -161,3 +161,21 @@ collision check) and a fake-robot simulation are clean. It is on the Pi (the dry
 - **Sequence and spec** are unchanged: robot first, alternating, robot 3 + human 2 in each phase,
   timed human turns, IK only, home at the end.
 - **Run detached:** `(echo | setsid nohup python3 -u challenge_tower_group_09.py --auto > tower_run.log 2>&1 &)`
+
+## Challenge 2 tuning, 2026-12-16 (runs in `robot_logs/tower_*85x140*`)
+
+- **Runs 1, 3, 4, 5:** completed all 10 steps. Grip-check retries: 0-3 per run, and every retry worked.
+- **Height settle (commit 4930a83):** the descent keeps only the sideways part of the approach
+  correction, then nudges straight up / down to the grip / release height before closing / opening.
+- **L5 aim:** the tipped L5 release is aimed `TILT_EXTRA_INWARD_MM` = 4 mm further in (it hung off the
+  far side).
+- **Run 7, pinched grips:** every grip closed on just the top of the cube, and pinched blocks hanging
+  low knocked placed blocks. The log shows the arm sagging about 4 mm low at each grip and the height
+  settle lifting it about 3 mm, so a "centre" grip by the TCP model is physically too high. Earlier
+  runs, where sag left the jaws 2-4 mm low, gripped well. Fixes:
+  - `GRIP_DEPTH_MM` = 4: the jaw point sits 4 mm past the cube centre along the gripper, and every
+    release is lowered to match, so the block lands where planned.
+  - Slot blocks count as stacks for the carry height.
+  - `STACK_CLEAR_MM` goes from 10 to 15. Carried cubes now pass 13-27 mm above every block.
+- If grips still look high, raise `GRIP_DEPTH_MM` (2-3 mm at a time), then re-save the plan with
+  `--dry-run --save-plan` and copy `tower_plan.json` to the Pi.

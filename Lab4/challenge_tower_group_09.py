@@ -90,6 +90,9 @@ STAGING = [(175.0, -24.0), (175.0, 0.0), (175.0, 24.0)]   # S1, S2, S3 (73 mm ap
 # ============================================================================
 TCP_OFFSET_MM = 60.0            # flange -> jaw centre (Challenge 1)
 JAW_AXIS = "x"                  # tool axis the jaws open along (verified in Challenge 1)
+GRIP_DEPTH_MM = 4.0             # jaw point this far past the cube centre (along the gripper): the pads sit
+                                # higher than the TCP model, so a centre grip pinched only the top of the cube
+                                # (run of 2026-12-16); runs where sag put the jaws 2-4 mm low gripped well
 APPROACH_MM = 40.0              # vertical approach / lift height above grip and release points
 MIN_APPROACH_MM = H + 8.0       # shortest allowed (fingertips ~5 mm above the cube top) where 40 is out of reach
 ABOVE_MM = 12.0                 # extra check this far above a release point
@@ -100,7 +103,7 @@ TILT_EXTRA_INWARD_MM = 4.0      # tipped release aimed this much further in than
 TILT_REACH_MARGIN_MM = 6.0      # chosen tilt must also reach this much farther out (room for nudges)
 MAX_TILT_DEG = 30.0
 CARRY_LIFT_MM = 15.0            # extra height in the middle of a carry arc
-STACK_CLEAR_MM = 10.0           # a carried block passes at least this far above any stack top
+STACK_CLEAR_MM = 15.0           # a carried block passes at least this far above any stack or slot block
 
 # Gripper geometry (tool frame: z from the flange toward the jaws, x = jaw opening axis)
 GRIP_GAP_MM = 42.0              # open pad-to-pad gap (measured)
@@ -265,6 +268,8 @@ def take_keys(tag, spot, xy, level, ref_psi=None):
     gz = level_z(level)
     grip = make_key(f"{tag}_grip", (*xy, gz), psi, 0.0)
     grip["tilt"] = min_tilt(grip["jaw"], psi)
+    grip["jaw"] = grip["jaw"] + GRIP_DEPTH_MM * key_rotation(grip)[:, 2]      # hold the cube by its middle
+    grip["tilt"] = max(grip["tilt"], min_tilt(grip["jaw"], psi))
     pre = approach_key(f"{tag}_pre", grip["jaw"], psi, grip["tilt"])
     back = make_key(f"{tag}_back", pre["jaw"], psi, pre["tilt"])
     return dict(pre=pre, grip=grip, back=back, level=level, spot=spot, xy=np.asarray(xy))
@@ -282,6 +287,7 @@ def place_keys(tag, spot, xy, level, ref_psi=None):
         rxy = np.asarray(xy) * (1.0 - (settle_mm(tilt) + TILT_EXTRA_INWARD_MM) / np.hypot(*xy))
         rz = support + H * (np.cos(t) + np.sin(t)) + TILT_CORNER_CLEARANCE_MM
         release = make_key(f"{tag}_release", (*rxy, rz), psi, tilt)
+    release["jaw"] = release["jaw"] + GRIP_DEPTH_MM * key_rotation(release)[:, 2]   # block centre stays put
     above_jaw = release["jaw"] + np.array([0, 0, ABOVE_MM])
     above = make_key(f"{tag}_above", above_jaw, psi, max(release["tilt"], min_tilt(above_jaw, psi)))
     pre = approach_key(f"{tag}_pre", release["jaw"], psi, above["tilt"])
@@ -425,13 +431,13 @@ def _box_points(x0, x1, y0, y1, z0, z1, step=6.0):
     return g[on]
 
 
-_FZ0 = TCP_OFFSET_MM - H - 1.0                # finger root: the body sits just above the gripped cube
+_FZ0 = TCP_OFFSET_MM - GRIP_DEPTH_MM - H - 1.0   # finger root: the body sits just above the gripped cube
 _G = GRIP_GAP_MM / 2.0
 BODY_PTS = _box_points(-BODY_HALF_X, BODY_HALF_X, -BODY_HALF_Y, BODY_HALF_Y, 0.0, _FZ0)
 FINGER_PTS = np.vstack([
     _box_points(_G, _G + FINGER_THICK_MM, -FINGER_WIDTH_MM / 2, FINGER_WIDTH_MM / 2, _FZ0, _FZ0 + FINGER_LEN_MM),
     _box_points(-_G - FINGER_THICK_MM, -_G, -FINGER_WIDTH_MM / 2, FINGER_WIDTH_MM / 2, _FZ0, _FZ0 + FINGER_LEN_MM)])
-HELD_PTS = _box_points(-H, H, -H, H, TCP_OFFSET_MM - H, TCP_OFFSET_MM + H, step=5.0)
+HELD_PTS = _box_points(-H, H, -H, H, TCP_OFFSET_MM - GRIP_DEPTH_MM - H, TCP_OFFSET_MM - GRIP_DEPTH_MM + H, step=5.0)
 
 
 def arm_points(q_rad):
@@ -501,10 +507,10 @@ def world_before(step):
 
 
 def stacks_for(world, target):
-    """(xy, top z) of each tower currently standing, the target block not counted."""
+    """(xy, top z) of each tower currently standing and of each slot block, the target not counted."""
     tops = {}
     for name, (c, _) in world:
-        if name == target or not name.startswith("tower"):
+        if name == target:
             continue
         key = name.split(" L")[0]
         tops[key] = (c[:2], max(tops.get(key, (None, 0.0))[1], c[2] + H))
@@ -833,7 +839,7 @@ def layout_signature():
     """Everything the plan depends on; a saved plan is used only if this matches."""
     import hashlib
     keys = ["BLOCK", "TOWER_A_XY", "TOWER_B_XY", "STAGING", "TCP_OFFSET_MM", "JAW_AXIS", "APPROACH_MM", "ABOVE_MM",
-            "PLACE_CLEARANCE_MM", "TILT_CORNER_CLEARANCE_MM", "TILT_EXTRA_INWARD_MM", "MIN_APPROACH_MM", "TILT_REACH_MARGIN_MM", "MAX_TILT_DEG", "CARRY_LIFT_MM",
+            "PLACE_CLEARANCE_MM", "TILT_CORNER_CLEARANCE_MM", "TILT_EXTRA_INWARD_MM", "GRIP_DEPTH_MM", "MIN_APPROACH_MM", "TILT_REACH_MARGIN_MM", "MAX_TILT_DEG", "CARRY_LIFT_MM",
             "STACK_CLEAR_MM", "STEP_MM", "STEP_DEG", "SEQUENCE", "DETOURS", "BODY_HALF_X", "BODY_HALF_Y"]
     blob = repr([globals()[k] for k in keys]) + repr(list(lab3.DH_PARAMETERS)) + repr([round(float(v), 6) for v in lab3.JOINT_LOWER_RAD])
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
