@@ -129,6 +129,9 @@ ADJUST_ITERS = 3
 ADJUST_GAIN = 0.7
 MAX_CORRECTION_MM = 12.0
 ABOVE_MAX_NUDGE_MM = 4.0
+HEIGHT_TOL_MM = 1.5             # grip / release height must be this close before the gripper closes / opens
+HEIGHT_ITERS = 2                # at most this many vertical-only nudges
+HEIGHT_MAX_NUDGE_MM = 8.0       # never move more than this vertically at the grip / release point
 BLOCKED_LAG_MM = 3.5            # grip check: arm stopped this far SHORT of its command along the approach = blocked
                                 # (normal servo sag is the other way: 2-7 mm past / below the command)
 PLAN_FILE = "tower_plan.json"   # paths planned on a computer (--dry-run --save-plan); the Pi loads them
@@ -693,6 +696,35 @@ def adjust_at(mc, key, q_cmd, corr0=np.zeros(3), max_nudge=None):
     return best[1], best[2]
 
 
+def settle_height(mc, key, q_cmd, corr, label, max_down=HEIGHT_MAX_NUDGE_MM):
+    """At a grip / release point (fingers beside the cube), nudge STRAIGHT UP / DOWN only until the
+    measured jaw height is within HEIGHT_TOL_MM. Sideways nudges here could catch the cube; vertical
+    ones cannot. Returns (correction, joints)."""
+    corr = np.asarray(corr, dtype=float).copy()
+    z0 = corr[2]
+    for _ in range(HEIGHT_ITERS):
+        jaw_meas, _ = measured_jaw(mc)
+        if jaw_meas is None:
+            break
+        dz = float(key["jaw"][2] - jaw_meas[2])           # > 0: the jaws are too high
+        if abs(dz) <= HEIGHT_TOL_MM:
+            break
+        new_z = corr[2] + ADJUST_GAIN * dz
+        new_z = float(np.clip(new_z, z0 - max_down, z0 + HEIGHT_MAX_NUDGE_MM))
+        if abs(new_z - corr[2]) < 0.3:
+            break
+        trial = corr.copy()
+        trial[2] = new_z
+        try:
+            q_new, _ = solve_key(key, q_cmd, trial)
+        except RuntimeError:
+            break
+        print(f"   {label}: jaws {-dz:+.1f} mm from the {label} height, moving {new_z - corr[2]:+.1f} mm vertically")
+        corr, q_cmd = trial, q_new
+        single_move(mc, q_cmd, min_wait=0.5)
+    return corr, q_cmd
+
+
 def gripper(mc, flag):
     mc.set_gripper_state(flag, lab3.GRIPPER_SPEED, 1)
     time.sleep(lab3.GRIPPER_WAIT)
@@ -732,10 +764,14 @@ def robot_action(mc, take, place, writer, open_flag, close_flag, learned=np.zero
     log_row(writer, mc, take["pre"], c, q)
     if np.any(learned):                     # retry: the descent drifted by this much last time
         print(f"   retry: shifting the descent {np.round(learned, 1)} mm sideways (learned from the failed grip)")
-    q = move_path(mc, line_path(take["pre"], take["grip"]), q, c, c + learned, target=take["grip"])
-    c = c + learned
-    log_row(writer, mc, take["grip"], c, q)
+    c_side = c.copy()
+    c_side[2] = 0.0                       # the height error measured up here does not hold at the grip
+    q = move_path(mc, line_path(take["pre"], take["grip"]), q, c, c_side + learned, target=take["grip"])
+    c = c_side + learned
     ok, grip_err = grip_ok(mc, take["grip"], q)
+    if ok:
+        c, q = settle_height(mc, take["grip"], q, c, "grip")
+    log_row(writer, mc, take["grip"], c, q)
     if not ok:
         move_path(mc, line_path(take["grip"], take["pre"]), q, c, np.zeros(3), target=take["pre"])
         lab3.go_home(mc, True)
@@ -748,6 +784,8 @@ def robot_action(mc, take, place, writer, open_flag, close_flag, learned=np.zero
     q = move_path(mc, line_path(place["pre"], place["above"]), q, c, target=place["above"])
     c, q = adjust_at(mc, place["above"], q, c, ABOVE_MAX_NUDGE_MM)
     q = move_path(mc, line_path(place["above"], place["release"]), q, c, target=place["release"])
+    clearance = TILT_CORNER_CLEARANCE_MM if place["release"]["tilt"] else PLACE_CLEARANCE_MM
+    c, q = settle_height(mc, place["release"], q, c, "release", max_down=clearance)   # never press into the support
     log_row(writer, mc, place["release"], c, q)
     gripper(mc, open_flag)
     q = move_path(mc, line_path(place["release"], place["back"]), q, c, np.zeros(3), target=place["back"])
