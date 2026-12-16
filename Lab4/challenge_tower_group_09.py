@@ -95,6 +95,8 @@ MIN_APPROACH_MM = H + 8.0       # shortest allowed (fingertips ~5 mm above the c
 ABOVE_MM = 12.0                 # extra check this far above a release point
 PLACE_CLEARANCE_MM = 4.0        # flat block released this far above its support
 TILT_CORNER_CLEARANCE_MM = 1.0  # tipped block: lowest edge this far above its support
+TILT_EXTRA_INWARD_MM = 4.0      # tipped release aimed this much further in than settle_mm() (L5 landed
+                                # hanging off the far side in the run of 2026-12-16)
 TILT_REACH_MARGIN_MM = 6.0      # chosen tilt must also reach this much farther out (room for nudges)
 MAX_TILT_DEG = 30.0
 CARRY_LIFT_MM = 15.0            # extra height in the middle of a carry arc
@@ -277,7 +279,7 @@ def place_keys(tag, spot, xy, level, ref_psi=None):
     tilt = min_tilt(release["jaw"], psi)
     if tilt:                                      # tipped: aim inward, lowest edge just clear
         t = np.deg2rad(tilt)
-        rxy = np.asarray(xy) * (1.0 - settle_mm(tilt) / np.hypot(*xy))
+        rxy = np.asarray(xy) * (1.0 - (settle_mm(tilt) + TILT_EXTRA_INWARD_MM) / np.hypot(*xy))
         rz = support + H * (np.cos(t) + np.sin(t)) + TILT_CORNER_CLEARANCE_MM
         release = make_key(f"{tag}_release", (*rxy, rz), psi, tilt)
     above_jaw = release["jaw"] + np.array([0, 0, ABOVE_MM])
@@ -831,7 +833,7 @@ def layout_signature():
     """Everything the plan depends on; a saved plan is used only if this matches."""
     import hashlib
     keys = ["BLOCK", "TOWER_A_XY", "TOWER_B_XY", "STAGING", "TCP_OFFSET_MM", "JAW_AXIS", "APPROACH_MM", "ABOVE_MM",
-            "PLACE_CLEARANCE_MM", "TILT_CORNER_CLEARANCE_MM", "MIN_APPROACH_MM", "TILT_REACH_MARGIN_MM", "MAX_TILT_DEG", "CARRY_LIFT_MM",
+            "PLACE_CLEARANCE_MM", "TILT_CORNER_CLEARANCE_MM", "TILT_EXTRA_INWARD_MM", "MIN_APPROACH_MM", "TILT_REACH_MARGIN_MM", "MAX_TILT_DEG", "CARRY_LIFT_MM",
             "STACK_CLEAR_MM", "STEP_MM", "STEP_DEG", "SEQUENCE", "DETOURS", "BODY_HALF_X", "BODY_HALF_Y"]
     blob = repr([globals()[k] for k in keys]) + repr(list(lab3.DH_PARAMETERS)) + repr([round(float(v), 6) for v in lab3.JOINT_LOWER_RAD])
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
