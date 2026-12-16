@@ -179,3 +179,24 @@ collision check) and a fake-robot simulation are clean. It is on the Pi (the dry
   - `STACK_CLEAR_MM` goes from 10 to 15. Carried cubes now pass 13-27 mm above every block.
 - If grips still look high, raise `GRIP_DEPTH_MM` (2-3 mm at a time), then re-save the plan with
   `--dry-run --save-plan` and copy `tower_plan.json` to the Pi.
+
+## Challenge 2, DIRECT version (2026-12-16): `Lab4/challenge_tower_direct_group_09.py`
+
+The user's call, per the lab outline (1d / 2c: blocks may go "directly into the reconstruction area"):
+each removed block goes straight onto the new tower, in 5 steps: R A5->B1, H A4->B2, R A3->B3,
+H A2->B4, R A1->B5. The robot removes and places 3, the human 2, alternating, robot first.
+- **Why:** with slots, the jaws closed tangentially at the towers and radially at the slots, so the
+  wrist turned 90 deg every carry and a cube not square to the jaws was gripped (and placed) at an
+  angle. Now the jaws ALWAYS close along world y and the gripper only tilts forward about that
+  axis (`TILT_AXIS`). The wrist never turns (checked: 0.0 deg along every carry).
+- **Layout:** tower A at (135, -45) and tower B at (135, +45), side by side in front, both square to the
+  table. Top level: grip 10 deg, release 12 deg (settle 4.4 mm + 4 mm extra, aimed back in -x).
+- **Detours:** at tower B the wrist is turned about 70-110 deg, so the body corner swung into tower A
+  on the way to neutral. The detour list now tries straight up first, then around the base AWAY from
+  the other tower.
+- **Checks:** the dry run is clean (all paths, collisions); `tower_direct_plan.json` is saved; the
+  sagging-arm simulation completes all 5 steps. It is on the Pi. The original slot version stays
+  in `challenge_tower_group_09.py`.
+- **Regenerate:** `make_direct_version.py` rebuilds the direct file from the slot version. It is
+  already applied; the direct file has since been edited (DETOURS). Prefer editing the direct file.
+- **Run detached:** `(echo | setsid nohup python3 -u challenge_tower_direct_group_09.py --auto > tower_direct_run.log 2>&1 &)`
