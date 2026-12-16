@@ -125,6 +125,9 @@ ABOVE_MAX_NUDGE_MM = 4.0
 HEIGHT_TOL_MM = 1.5             # grip / release height must be this close before the gripper closes / opens
 HEIGHT_ITERS = 2                # at most this many vertical-only nudges
 HEIGHT_MAX_NUDGE_MM = 8.0       # never move more than this vertically at the grip / release point
+GRIP_PRESHIFT_MM = {              # fixed sideways shift of a grip's final descent (x, y, z mm), from runs:
+    "s3_A3_grip": (3.8, -1.0, 0.0),  # tower A L3: the descent drifted 3.4-3.9 mm toward the base in 3 runs
+}
 BLOCKED_LAG_MM = 3.5            # grip check: arm stopped this far SHORT of its command along the approach = blocked
                                 # (normal servo sag is the other way: 2-7 mm past / below the command)
 PLAN_FILE = "tower_direct_plan.json"   # paths planned on a computer (--dry-run --save-plan); the Pi loads them
@@ -738,7 +741,7 @@ def robot_action(mc, take, place, writer, open_flag, close_flag, learned=np.zero
     c, q = adjust_at(mc, take["pre"], q)
     log_row(writer, mc, take["pre"], c, q)
     if np.any(learned):                     # retry: the descent drifted by this much last time
-        print(f"   retry: shifting the descent {np.round(learned, 1)} mm sideways (learned from the failed grip)")
+        print(f"   shifting the descent {np.round(learned, 1)} mm sideways (pre-set / learned from a failed grip)")
     c_side = c.copy()
     c_side[2] = 0.0                       # the height error measured up here does not hold at the grip
     q = move_path(mc, line_path(take["pre"], take["grip"]), q, c, c_side + learned, target=take["grip"])
@@ -877,8 +880,9 @@ def run_on_robot(args, moves):
                     continue
                 label, t, p = by_step[n]
                 print(f"\n=== Step {n}: ROBOT: {label} ===")
+                preshift = np.array(GRIP_PRESHIFT_MM.get(t["grip"]["name"], (0.0, 0.0, 0.0)))
                 try:
-                    robot_action(mc, t, p, writer, open_flag, close_flag)
+                    robot_action(mc, t, p, writer, open_flag, close_flag, preshift)
                 except GripFailed as fail:
                     learned = np.asarray(fail.args[0], dtype=float)
                     if np.linalg.norm(learned) > MAX_CORRECTION_MM:
